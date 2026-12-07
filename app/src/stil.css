@@ -1,0 +1,712 @@
+/* Steffens Wohnen: Blau #2A5386, Creme #F6F3EC, Text #111519, weißer Hintergrund.
+   Eckige Formen, keine Verläufe. Schrift ab 20 px, Tippflächen ab 64 px, Kontrast ab 7:1. */
+:root {
+  --blau: #2a5386;
+  --blau-dunkel: #1d3b60;
+  --creme: #f6f3ec;
+  --text: #111519;
+  --grau: #3d434a; /* 10:1 auf Weiß */
+  --linie: #8a9099;
+  --gruen: #1b5e20;
+  --gruen-hell: #e7f2e8;
+  --warn: #6b3f00;
+  --warn-hell: #fff4dc;
+  --rot: #8e1b1b;
+  --rot-hell: #fbeaea;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* -apple-system-body übernimmt die eingestellte Schriftgröße von iPhone und iPad */
+html {
+  font: -apple-system-body;
+  font-family: 'Nunito Sans', system-ui, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: #fff;
+  color: var(--text);
+  font-family: 'Nunito Sans', system-ui, sans-serif;
+  font-size: max(20px, 1.18rem);
+  line-height: 1.4;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+h1,
+h2 {
+  line-height: 1.2;
+  margin: 0.6em 0 0.4em;
+}
+h1 {
+  font-size: 1.5em;
+  font-weight: 800;
+}
+h2 {
+  font-size: 1.15em;
+  font-weight: 800;
+  display: flex;
+  gap: 0.4em;
+  align-items: center;
+}
+h1:focus,
+h2:focus {
+  outline: none;
+}
+p {
+  margin: 0.4em 0;
+}
+strong {
+  font-weight: 800;
+}
+
+.seite {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 16px 40px;
+}
+.laden {
+  padding: 40px;
+}
+
+.logo {
+  display: block;
+  width: 180px;
+  min-width: 140px;
+  height: auto;
+  margin: 16px 0 8px;
+}
+
+/* ---------- Knöpfe ---------- */
+.knopf,
+.taste,
+.objekt-knopf,
+.zaehler-knopf,
+.standfeld,
+.umschalter button {
+  font: inherit;
+  color: inherit;
+  border-radius: 0;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+}
+.knopf {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  min-height: 64px;
+  padding: 10px 18px;
+  border: 2px solid var(--blau);
+  background: #fff;
+  color: var(--blau);
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+  width: 100%;
+  margin: 6px 0;
+}
+.knopf.haupt {
+  background: var(--blau);
+  color: #fff;
+}
+.knopf.haupt:active {
+  background: var(--blau-dunkel);
+}
+.knopf.neben:active {
+  background: var(--creme);
+}
+.knopf.gewaehlt {
+  background: var(--blau);
+  color: #fff;
+}
+.knopf.gross {
+  min-height: 72px;
+  font-size: 1.1em;
+}
+.knopf:disabled {
+  opacity: 0.6;
+}
+.knopf:focus-visible,
+.taste:focus-visible,
+.objekt-knopf:focus-visible,
+.zaehler-knopf:focus-visible,
+.standfeld:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 4px solid #f0b400;
+  outline-offset: 2px;
+}
+.link-knopf {
+  font: inherit;
+  background: none;
+  border: none;
+  color: var(--blau);
+  text-decoration: underline;
+  font-weight: 700;
+  min-height: 48px;
+  padding: 8px 4px;
+  cursor: pointer;
+}
+.knopf-symbol {
+  min-width: 64px;
+  min-height: 64px;
+  border: 2px solid var(--blau);
+  background: #fff;
+  color: var(--blau);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.knopf-symbol.mit-text {
+  gap: 6px;
+  padding: 0 12px;
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.85em;
+}
+.knopfliste {
+  display: flex;
+  flex-direction: column;
+}
+.symbol {
+  flex: none;
+}
+
+/* ---------- Kopf ---------- */
+.kopfzeile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 2px solid var(--creme);
+  margin-bottom: 8px;
+}
+.kopf-zurueck {
+  font: inherit;
+  font-weight: 700;
+  color: var(--blau);
+  background: #fff;
+  border: 2px solid var(--blau);
+  min-height: 64px;
+  min-width: 100px;
+  padding: 0 14px;
+  flex: none;
+}
+.kopf-titel {
+  font-size: 1em;
+  font-weight: 800;
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+}
+.kopf-unter {
+  display: block;
+  font-weight: 400;
+  color: var(--grau);
+}
+.startkopf {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.start-titel {
+  margin-top: 0.2em;
+}
+.stichtag {
+  color: var(--grau);
+}
+
+/* ---------- Kästen ---------- */
+.uebergabe-kasten,
+.hinweis-kasten,
+.gespeichert-kasten,
+.frage-kasten,
+.fertig-kasten {
+  background: var(--creme);
+  padding: 12px 16px;
+  margin: 12px 0;
+  border-left: 6px solid var(--blau);
+}
+.uebergabe-kasten.offen {
+  border-left-color: var(--warn);
+  background: var(--warn-hell);
+}
+.gespeichert-kasten {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  border-left-color: var(--gruen);
+  background: var(--gruen-hell);
+}
+.warnkasten {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  background: var(--warn-hell);
+  color: var(--warn);
+  border-left: 6px solid var(--warn);
+  padding: 12px 16px;
+  margin: 12px 0;
+}
+.warnkasten ul {
+  margin: 0.3em 0;
+  padding-left: 1.2em;
+}
+.fertig-kasten {
+  text-align: center;
+  border-left-color: var(--gruen);
+  background: var(--gruen-hell);
+  color: var(--gruen);
+  padding: 24px 16px;
+}
+.fertig-kasten h1 {
+  color: var(--text);
+}
+.fehler {
+  color: var(--rot);
+  background: var(--rot-hell);
+  border-left: 6px solid var(--rot);
+  padding: 10px 14px;
+  font-weight: 700;
+}
+.ok-text {
+  color: var(--gruen);
+  font-weight: 700;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.klein {
+  font-size: 0.85em;
+  color: var(--grau);
+}
+
+/* ---------- Objekte ---------- */
+.objektliste {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 8px 0;
+}
+.objekt-knopf {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+  width: 100%;
+  min-height: 72px;
+  padding: 12px 16px;
+  background: #fff;
+  border: 2px solid var(--linie);
+  border-left: 8px solid var(--blau);
+}
+.objekt-knopf.begonnen {
+  border-left-color: var(--warn);
+  background: var(--warn-hell);
+}
+.objekt-knopf.fertig {
+  border-left-color: var(--gruen);
+}
+.objekt-ref {
+  font-weight: 800;
+  font-size: 1.15em;
+}
+.objekt-adresse {
+  color: var(--text);
+}
+.objekt-stand {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--grau);
+}
+.umschalter {
+  display: flex;
+  margin: 8px 0;
+}
+.umschalter button {
+  flex: 1;
+  min-height: 64px;
+  border: 2px solid var(--blau);
+  background: #fff;
+  color: var(--blau);
+  font-weight: 700;
+}
+.umschalter button.an {
+  background: var(--blau);
+  color: #fff;
+}
+.adresse {
+  font-size: 1.1em;
+}
+.fortschritt {
+  font-weight: 700;
+}
+
+.zaehlerliste {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 12px 0;
+}
+.zaehler-knopf {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  width: 100%;
+  min-height: 72px;
+  padding: 12px 16px;
+  background: #fff;
+  border: 2px solid var(--linie);
+  border-left: 8px solid var(--blau);
+}
+.zaehler-knopf.abgelesen {
+  border-left-color: var(--gruen);
+}
+.zaehler-knopf.kein-zugang {
+  border-left-color: var(--rot);
+}
+.zk-zeile,
+.zk-status {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.zk-status {
+  font-weight: 700;
+}
+.abgelesen .zk-status {
+  color: var(--gruen);
+}
+.kein-zugang .zk-status {
+  color: var(--rot);
+}
+
+/* ---------- Zähler ---------- */
+.zaehlerkopf {
+  background: var(--creme);
+  padding: 12px 16px;
+  margin: 8px 0;
+}
+.medium {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+  color: var(--blau);
+}
+.verbraucher {
+  font-size: 1.5em;
+  font-weight: 800;
+  margin: 0.1em 0;
+}
+.hinweis {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.nummer-titel {
+  display: block;
+  color: var(--grau);
+  font-size: 0.85em;
+}
+.nummer-wert {
+  font-size: 1.2em;
+  letter-spacing: 0.04em;
+  word-break: break-all;
+}
+.nummer-ende {
+  font-size: 1.6em;
+  font-weight: 800;
+  background: #fff;
+  padding: 0 6px;
+  border: 2px solid var(--text);
+  margin-left: 2px;
+}
+.letzter strong {
+  font-size: 1.15em;
+}
+
+.standfelder {
+  display: flex;
+  gap: 10px;
+}
+.standfeld {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-height: 96px;
+  padding: 8px 12px;
+  border: 2px solid var(--linie);
+  background: #fff;
+  text-align: left;
+}
+.standfeld.aktiv {
+  border: 4px solid var(--blau);
+}
+.standfeld-titel {
+  font-size: 0.85em;
+  color: var(--grau);
+  font-weight: 700;
+}
+.standfeld-wert {
+  font-size: max(44px, 2.2em);
+  font-weight: 800;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  word-break: break-all;
+}
+.platzhalter {
+  color: var(--linie);
+}
+.eingabe-hinweis {
+  font-weight: 700;
+}
+
+.ziffernblock {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 8px 0;
+}
+.taste {
+  min-height: 68px;
+  font-size: 2em;
+  font-weight: 800;
+  background: var(--creme);
+  border: 2px solid var(--linie);
+  color: var(--text);
+}
+.taste:active {
+  background: var(--blau);
+  color: #fff;
+}
+.taste-klein {
+  font-size: 1em;
+}
+
+.foto-bereich {
+  margin: 8px 0;
+}
+.foto-knoepfe {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.foto-knoepfe .knopf {
+  margin: 0;
+}
+.foto-vorschau {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.foto-vorschau img {
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  border: 2px solid var(--linie);
+}
+.foto-ok {
+  font-weight: 700;
+  color: var(--gruen);
+}
+.speichern {
+  margin-top: 10px;
+}
+.weitere-knoepfe {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0;
+  margin-top: 16px;
+  border-top: 2px solid var(--creme);
+  padding-top: 8px;
+}
+.fusszeile {
+  color: var(--grau);
+  margin-top: 16px;
+}
+.schritte {
+  font-size: 1.05em;
+}
+.zusammenfassung {
+  background: var(--creme);
+  padding: 12px 16px;
+}
+.schritt-knoepfe {
+  margin-top: 12px;
+}
+
+/* ---------- Formulare ---------- */
+.feld {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 10px 0;
+  font-weight: 700;
+}
+.feld input,
+.feld textarea {
+  font: inherit;
+  font-weight: 400;
+  min-height: 64px;
+  padding: 10px 12px;
+  border: 2px solid var(--linie);
+  border-radius: 0;
+  background: #fff;
+  color: var(--text);
+  width: 100%;
+}
+.medium-wahl {
+  border: none;
+  padding: 0;
+  margin: 10px 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.medium-wahl legend {
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.medium-wahl .knopf {
+  margin: 0;
+}
+
+/* ---------- Dialog ---------- */
+.dialog-hintergrund {
+  position: fixed;
+  inset: 0;
+  background: rgba(17, 21, 25, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 10;
+  overflow-y: auto;
+}
+.dialog {
+  background: #fff;
+  max-width: 600px;
+  width: 100%;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 20px;
+  border-top: 8px solid var(--blau);
+}
+.dialog-titel {
+  font-size: 1.25em;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin-top: 0;
+}
+.dialog-titel .symbol {
+  color: var(--warn);
+}
+.dialog-knoepfe {
+  display: flex;
+  flex-direction: column;
+  margin-top: 12px;
+}
+.fehlliste {
+  padding-left: 0;
+  list-style: none;
+}
+.fehlliste li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 6px 0;
+  font-weight: 700;
+}
+
+.meldung {
+  position: fixed;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  background: var(--text);
+  color: #fff;
+  padding: 14px 18px;
+  max-width: min(92vw, 640px);
+  font-weight: 700;
+  z-index: 20;
+  display: none;
+}
+.meldung.sichtbar {
+  display: block;
+}
+
+/* ---------- Einrichtung ---------- */
+.anleitung {
+  list-style: none;
+  padding: 0;
+  counter-reset: schritt;
+}
+.anleitung li {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 2px solid var(--creme);
+}
+.schritt-bild {
+  flex: none;
+  width: 72px;
+  height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--creme);
+  color: var(--blau);
+}
+.anleitung-kurz li {
+  margin: 6px 0;
+}
+.uebergabe-schritte {
+  list-style: none;
+  padding: 0;
+}
+.uebergabe-schritte li {
+  border-left: 6px solid var(--linie);
+  padding: 4px 0 8px 16px;
+  margin: 12px 0;
+}
+.uebergabe-schritte li.erledigt {
+  border-left-color: var(--gruen);
+}
+
+/* ---------- Tablet ---------- */
+@media (min-width: 820px) {
+  .erfassung-raster {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    align-items: start;
+  }
+  .weitere-knoepfe {
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 10px;
+  }
+  .objektliste {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .knopf.gross {
+    max-width: 640px;
+  }
+  .erfassung .knopf.gross {
+    max-width: none;
+  }
+}

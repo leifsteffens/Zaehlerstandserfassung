@@ -1,0 +1,308 @@
+{
+ "format": "zaehlerpaket",
+ "version": 1,
+ "erstellt": "2026-12-07T12:00:00",
+ "stichtag": "2026-12-31",
+ "uploadLink": "https://example.invalid/upload",
+ "schwelle": {
+  "Wasser": 0.15,
+  "Strom": 0.15,
+  "Gas": 0.15,
+  "Fernwärme": 0.15,
+  "Wärmemenge": 0.15
+ },
+ "gAnteil": 0.2,
+ "gradtage": {
+  "art": "fest"
+ },
+ "ableser": [
+  {
+   "kuerzel": "TST",
+   "name": "T. Tester"
+  },
+  {
+   "kuerzel": "ABC",
+   "name": "A. Beispiel"
+  }
+ ],
+ "objekte": [
+  {
+   "referenz": "900.01",
+   "wi": "900",
+   "objekt": "01",
+   "adresse": "Musterweg 1",
+   "plz": "40000",
+   "ort": "Beispielstadt",
+   "lat": 51.2,
+   "lon": 6.8,
+   "ableser": [
+    "TST"
+   ],
+   "gruppe": "900|40000"
+  },
+  {
+   "referenz": "900.02",
+   "wi": "900",
+   "objekt": "02",
+   "adresse": "Musterweg 3",
+   "plz": "40000",
+   "ort": "Beispielstadt",
+   "lat": 51.201,
+   "lon": 6.801,
+   "ableser": [
+    "TST"
+   ],
+   "gruppe": "900|40000"
+  },
+  {
+   "referenz": "900",
+   "wi": "900",
+   "objekt": null,
+   "adresse": "Musterweg 1-3",
+   "plz": "40000",
+   "ort": "Beispielstadt",
+   "lat": 51.2005,
+   "lon": 6.8005,
+   "ableser": [
+    "TST"
+   ],
+   "gruppe": "900|40000"
+  },
+  {
+   "referenz": "901.01",
+   "wi": "901",
+   "objekt": "01",
+   "adresse": "Probestraße 7",
+   "plz": "40001",
+   "ort": "Beispielstadt",
+   "lat": 51.3,
+   "lon": 6.9,
+   "ableser": [
+    "ABC"
+   ],
+   "gruppe": "901|40001"
+  }
+ ],
+ "zaehler": [
+  {
+   "id": "Z2",
+   "zeile": 2,
+   "referenz": "900.01",
+   "zaehlernummer": "1ESY1160123456",
+   "nummerText": "1ESY1160123456",
+   "medium": "Strom",
+   "zaehlerart": "Hauptzähler",
+   "verbraucher": "Allgemeinstrom",
+   "zaehlwerke": [
+    ""
+   ],
+   "letzterStand": [
+    45210
+   ],
+   "letztesDatum": "2025-12-31",
+   "nachkomma": false,
+   "faktor": 1,
+   "einheit": "kWh",
+   "vorjahr": [
+    2600
+   ],
+   "warmwasserUeberHeizung": false,
+   "pruefbar": true,
+   "marktlokation": "51234567890",
+   "hinweis": "Keller, Zählerschrank links"
+  },
+  {
+   "id": "Z3",
+   "zeile": 3,
+   "referenz": "900.01",
+   "zaehlernummer": "0012 345/6",
+   "nummerText": "0012 345/6",
+   "medium": "Wasser",
+   "zaehlerart": "Hauptzähler",
+   "verbraucher": "Wasser",
+   "zaehlwerke": [
+    ""
+   ],
+   "letzterStand": [
+    2511
+   ],
+   "letztesDatum": "2025-12-31",
+   "nachkomma": false,
+   "faktor": 1,
+   "einheit": "m³",
+   "vorjahr": [
+    430
+   ],
+   "warmwasserUeberHeizung": false,
+   "pruefbar": true,
+   "hinweis": "Hausanschlussraum"
+  },
+  {
+   "id": "Z4",
+   "zeile": 4,
+   "referenz": "900.01",
+   "zaehlernummer": "20000003",
+   "nummerText": "20000003",
+   "medium": "Strom",
+   "zaehlerart": "Zwischenzähler",
+   "verbraucher": "Zwischenzähler Heizungsstrom",
+   "zaehlwerke": [
+    ""
+   ],
+   "letzterStand": [
+    9700
+   ],
+   "letztesDatum": "2025-12-31",
+   "nachkomma": false,
+   "faktor": 1,
+   "einheit": "kWh",
+   "vorjahr": [
+    440
+   ],
+   "warmwasserUeberHeizung": false,
+   "pruefbar": true
+  },
+  {
+   "id": "Z5",
+   "zeile": 5,
+   "referenz": "900.02",
+   "zaehlernummer": "8SEN0000000001",
+   "nummerText": "8SEN0000000001",
+   "medium": "Wasser",
+   "zaehlerart": "Hauptzähler",
+   "verbraucher": "Wasser",
+   "zaehlwerke": [
+    ""
+   ],
+   "letzterStand": [
+    1996
+   ],
+   "letztesDatum": "2025-12-31",
+   "nachkomma": false,
+   "faktor": 1,
+   "einheit": "m³",
+   "vorjahr": [
+    398
+   ],
+   "warmwasserUeberHeizung": false,
+   "pruefbar": true,
+   "wechsel": {
+    "art": "geplant",
+    "text": "soll am 09.11.26 gewechselt werden alt 8SEN0000000001",
+    "altNummer": "8SEN0000000001",
+    "ausbaudatum": "2026-11-09"
+   }
+  },
+  {
+   "id": "Z6",
+   "zeile": 6,
+   "referenz": "900.02",
+   "zaehlernummer": "8PIP0000000002",
+   "nummerText": "8PIP0000000002",
+   "medium": "Wasser",
+   "zaehlerart": "Hauptzähler",
+   "verbraucher": "Wasser",
+   "zaehlwerke": [
+    ""
+   ],
+   "letzterStand": [
+    5480
+   ],
+   "letztesDatum": "2025-12-31",
+   "nachkomma": false,
+   "faktor": 1,
+   "einheit": "m³",
+   "vorjahr": [
+    875
+   ],
+   "warmwasserUeberHeizung": false,
+   "pruefbar": true,
+   "wechsel": {
+    "art": "erfolgt",
+    "text": "2026 Ausbau 03.03.26 alt 400001 Einbaustand neu war 124",
+    "altNummer": "400001",
+    "ausbaudatum": "2026-03-03",
+    "einbaustandNeu": 124
+   }
+  },
+  {
+   "id": "Z7",
+   "zeile": 7,
+   "referenz": "900",
+   "zaehlernummer": "80000006",
+   "nummerText": "80000006",
+   "medium": "Wärmemenge",
+   "zaehlerart": "Hauptzähler",
+   "verbraucher": "Wärmezähler Heizung",
+   "zaehlwerke": [
+    ""
+   ],
+   "letzterStand": [
+    46
+   ],
+   "letztesDatum": "2025-12-31",
+   "nachkomma": false,
+   "faktor": 1,
+   "einheit": "?",
+   "vorjahr": [
+    105
+   ],
+   "warmwasserUeberHeizung": false,
+   "pruefbar": false
+  },
+  {
+   "id": "Z8",
+   "zeile": 8,
+   "referenz": "901.01",
+   "zaehlernummer": "1LGZ0000000004",
+   "nummerText": "1LGZ0000000004",
+   "medium": "Strom",
+   "zaehlerart": "Hauptzähler",
+   "verbraucher": "Stromzähler PV",
+   "zaehlwerke": [
+    "1.8.0",
+    "2.8.0"
+   ],
+   "letzterStand": [
+    723.3,
+    1336.7
+   ],
+   "letztesDatum": "2025-12-31",
+   "nachkomma": false,
+   "faktor": 1,
+   "einheit": "kWh",
+   "vorjahr": [
+    270.9,
+    711.2
+   ],
+   "warmwasserUeberHeizung": false,
+   "pruefbar": true,
+   "marktlokation": "50000000001"
+  },
+  {
+   "id": "Z9",
+   "zeile": 9,
+   "referenz": "901.01",
+   "zaehlernummer": "70000005",
+   "nummerText": "70000005",
+   "medium": "Strom",
+   "zaehlerart": "Hauptzähler",
+   "verbraucher": "E-Mobilität",
+   "zaehlwerke": [
+    ""
+   ],
+   "letzterStand": [
+    648
+   ],
+   "letztesDatum": "2025-12-31",
+   "nachkomma": true,
+   "faktor": 30,
+   "einheit": "kWh",
+   "vorjahr": [
+    134.37
+   ],
+   "warmwasserUeberHeizung": false,
+   "pruefbar": true
+  }
+ ]
+}

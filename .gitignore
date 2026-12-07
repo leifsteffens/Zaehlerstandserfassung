@@ -1,0 +1,22 @@
+# Zählerdaten, Ablesungen und Fotos gehören nie in dieses öffentliche Repository
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+*.zip
+*.jpg
+*.jpeg
+*.heic
+*.HEIC
+*.JPG
+ablesepaket*.json
+# Ausnahme: erfundene Testdaten
+!app/testdaten/**
+
+node_modules/
+dist/
+test-results/
+playwright-report/
+.env
+.env.*
+.claude/settings.local.json
