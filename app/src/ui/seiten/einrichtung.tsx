@@ -118,7 +118,7 @@ export function Einrichtung(p: {
       <Logo />
       <p class="stichtag">Stichtag {deutsch(paket.stichtag)}</p>
       <h1 tabIndex={-1}>Wer liest ab?</h1>
-      <p>Bitte wählen Sie Ihren Namen. Sie sehen dann zuerst Ihre Objekte.</p>
+      <p>Bitte wählen Sie Ihren Namen. Sie sehen dann zuerst Ihre Wirtschaftseinheiten.</p>
       <div class="knopfliste">
         {paket.ableser.map((a) => (
           <button type="button" class="knopf neben gross" key={a.kuerzel} onClick={() => waehlen(a.kuerzel)}>

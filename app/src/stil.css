@@ -428,6 +428,39 @@ textarea:focus-visible {
   gap: 8px;
   align-items: flex-start;
 }
+/* Wo sitzt der Zähler? */
+.lage {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.lage > svg {
+  flex: none;
+  margin-top: 0.1em;
+}
+.lage-ort,
+.lage-hinweis {
+  display: block;
+}
+.lage-hinweis {
+  font-weight: 700;
+}
+.lage-kasten {
+  background: var(--creme);
+  border-left: 6px solid var(--blau);
+  padding: 10px 14px;
+  margin: 10px 0;
+}
+.zaehlerkopf .lage-kasten {
+  background: #fff;
+}
+.lage-gross .lage-hinweis {
+  font-size: 1.15em;
+  margin-top: 4px;
+}
+.fehlliste-lage {
+  color: var(--grau);
+}
 .nummer-titel {
   display: block;
   color: var(--grau);

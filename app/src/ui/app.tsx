@@ -13,12 +13,13 @@ import {
   type Einstellungen,
 } from '../daten/speicher';
 import { fotoVerkleinern } from '../daten/foto';
-import { anlageHinweis, objektHinweis, objektstand, zustand } from '../kern/vollstaendigkeit';
-import { AppKontext, zaehlerVon, type AppDaten, type Ansicht } from './kontext';
+import { einheitHinweis, einheitstand, wiVon, zustand } from '../kern/vollstaendigkeit';
+import { einheitenAus, uveText, zaehlerDerEinheit } from '../kern/einheiten';
+import { AppKontext, type AppDaten, type Ansicht } from './kontext';
 import { Dialog, FrageKontext, type Antwort, type Frage } from './bausteine';
 import { Einrichtung, istIosBrowser } from './seiten/einrichtung';
-import { Start, Objektliste } from './seiten/start';
-import { ObjektSeite, FertigSeite } from './seiten/objekt';
+import { Start, Einheitenliste } from './seiten/start';
+import { EinheitSeite, FertigSeite } from './seiten/einheit';
 import { Erfassung } from './seiten/erfassung';
 import { WechselSeite } from './seiten/wechsel';
 import { KeinZugangSeite, NeuerZaehlerSeite } from './seiten/sonderfaelle';
@@ -26,11 +27,19 @@ import { UebergabeSeite } from './seiten/uebergabe';
 import { EinstellungenSeite } from './seiten/einstellungen';
 import { MediumSymbol } from './symbole';
 
-/** Referenz der Ansicht, wenn sie zu einem Objekt gehört. */
-function refVon(a: Ansicht, d: { zaehler: AppDaten['zaehler'] }): string | undefined {
-  if (a.art === 'objekt' || a.art === 'neu' || a.art === 'fertig') return a.ref;
-  if (a.art === 'zaehler' || a.art === 'wechsel' || a.art === 'keinZugang') return d.zaehler.get(a.id)?.referenz;
+/** WI der Ansicht, wenn sie zu einer Wirtschaftseinheit gehört. */
+function wiDerAnsicht(a: Ansicht, d: { zaehler: AppDaten['zaehler'] }): string | undefined {
+  if (a.art === 'einheit' || a.art === 'neu' || a.art === 'fertig') return a.wi;
+  if (a.art === 'zaehler' || a.art === 'wechsel' || a.art === 'keinZugang') {
+    const ref = d.zaehler.get(a.id)?.referenz;
+    return ref ? wiVon(ref) : undefined;
+  }
   return undefined;
+}
+
+/** Früher wurden Referenzen gemerkt, jetzt WI: '011.02' → '011', ohne Doppelte. */
+function zuletztAlsWi(liste: string[]): string[] {
+  return [...new Set(liste.map(wiVon))];
 }
 
 export function App() {
@@ -67,6 +76,7 @@ export function App() {
 
   const zaehler = useMemo(() => new Map((paket?.zaehler ?? []).map((z) => [z.id, z])), [paket]);
   const objekte = useMemo(() => new Map((paket?.objekte ?? []).map((o) => [o.referenz, o])), [paket]);
+  const einheiten = useMemo(() => einheitenAus(paket?.objekte ?? []), [paket]);
 
   // Beim Wechsel auf eine Seite nach oben scrollen und Überschrift ansagen
   useEffect(() => {
@@ -89,34 +99,44 @@ export function App() {
     );
   }
 
-  const naechsterOffener = (ref: string, ausser?: string) =>
-    zaehlerVon(ref, zaehler).find((z) => z.id !== ausser && zustand(z, abRef.current.get(z.id)) === 'offen');
-
-  const offeneListe = (ref: string) => {
-    const s = objektstand(ref, [...zaehler.values()], abRef.current);
-    return s.offen.map((z) => (
-      <li key={z.id}>
-        <MediumSymbol medium={z.medium} groesse={22} /> {z.medium}, {z.verbraucher}, Nr. …
-        {(z.zaehlernummer ?? z.nummerText).slice(-4)}
-        {z.hinweis ? `, ${z.hinweis}` : ''}
-      </li>
-    ));
+  const naechsterOffener = (wi: string, nach?: string) => {
+    const liste = zaehlerDerEinheit(wi, zaehler.values());
+    const ab = Math.max(0, liste.findIndex((z) => z.id === nach) + 1);
+    const reihe = [...liste.slice(ab), ...liste.slice(0, ab)];
+    return reihe.find((z) => z.id !== nach && zustand(z, abRef.current.get(z.id)) === 'offen');
   };
 
-  /** Hinweis auf fehlende Zähler eines begonnenen Objekts. Liefert true, wenn weitergegangen werden darf. */
-  const objektVerlassen = async (ref: string, ziel: Ansicht): Promise<boolean> => {
-    const h = objektHinweis(ref, [...zaehler.values()], abRef.current);
+  const offeneListe = (wi: string) => {
+    const s = einheitstand(wi, [...zaehler.values()], abRef.current);
+    return zaehlerDerEinheit(wi, s.offen).map((z) => {
+      const o = objekte.get(z.referenz);
+      return (
+        <li key={z.id}>
+          <MediumSymbol medium={z.medium} groesse={22} /> {z.verbraucher}, Nr. …{(z.zaehlernummer ?? z.nummerText).slice(-4)}
+          <br />
+          <span class="fehlliste-lage">
+            {uveText(o)}, {z.verbrauchsstelle ?? o?.adresse}
+            {z.hinweis ? `, ${z.hinweis}` : ''}
+          </span>
+        </li>
+      );
+    });
+  };
+
+  /** Hinweis auf fehlende Zähler einer begonnenen WI. Liefert true, wenn weitergegangen werden darf. */
+  const einheitVerlassen = async (wi: string, ziel: Ansicht): Promise<boolean> => {
+    const h = einheitHinweis(wi, [...zaehler.values()], abRef.current);
     if (!h) return true;
     const fehlt = h.offen.length;
     const a = await fragen({
-      titel: `Objekt ${ref} ist noch nicht vollständig.`,
+      titel: `WI ${wi} ist noch nicht vollständig.`,
       symbol: 'warnung',
       text: (
         <>
           <p>
             {fehlt} von {h.soll} {h.soll === 1 ? 'Zähler fehlt' : fehlt === 1 ? 'Zählern fehlt' : 'Zählern fehlen'}:
           </p>
-          <ul class="fehlliste">{offeneListe(ref)}</ul>
+          <ul class="fehlliste">{offeneListe(wi)}</ul>
         </>
       ),
       knoepfe: [
@@ -125,22 +145,23 @@ export function App() {
         { wert: 'spaeter', text: 'Später' },
       ],
     });
-    if (a.wert === 'jetzt') setAnsicht({ art: 'zaehler', id: h.offen[0].id });
-    else if (a.wert === 'kein') setAnsicht({ art: 'keinZugang', id: h.offen[0].id });
+    const erster = zaehlerDerEinheit(wi, h.offen)[0];
+    if (a.wert === 'jetzt') setAnsicht({ art: 'zaehler', id: erster.id });
+    else if (a.wert === 'kein') setAnsicht({ art: 'keinZugang', id: erster.id });
     else setAnsicht(ziel);
     return false;
   };
 
   const geheZu = async (ziel: Ansicht, ohnePruefung = false) => {
     const d = { zaehler };
-    const von = refVon(ansicht, d);
-    const nach = refVon(ziel, d);
+    const von = wiDerAnsicht(ansicht, d);
+    const nach = wiDerAnsicht(ziel, d);
     if (!ohnePruefung && von && von !== nach) {
-      const weiter = await objektVerlassen(von, ziel);
+      const weiter = await einheitVerlassen(von, ziel);
       if (!weiter) return;
     }
     if (nach && nach !== von && einst) {
-      const zuletzt = [nach, ...einst.zuletzt.filter((r) => r !== nach)].slice(0, 8);
+      const zuletzt = [nach, ...zuletztAlsWi(einst.zuletzt).filter((r) => r !== nach)].slice(0, 8);
       const e = { ...einst, zuletzt };
       setEinst(e);
       speichereEinstellungen(e);
@@ -148,37 +169,13 @@ export function App() {
     setAnsicht(ziel);
   };
 
-  const objektFertigPruefen = async (ref: string) => {
-    const s = objektstand(ref, [...zaehler.values()], abRef.current);
+  const einheitFertigPruefen = async (wi: string) => {
+    const s = einheitstand(wi, [...zaehler.values()], abRef.current);
     if (!s.fertig) {
-      await objektVerlassen(ref, { art: 'objekt', ref });
+      await einheitVerlassen(wi, { art: 'einheit', wi });
       return;
     }
-    const o = objekte.get(ref);
-    if (o) {
-      const anlage = anlageHinweis(o.gruppe, paket.objekte, [...zaehler.values()], abRef.current);
-      if (anlage && anlage.referenz !== ref) {
-        const a = await fragen({
-          titel: `In WI ${anlage.referenz} fehlt noch ein Zähler der ganzen Anlage.`,
-          symbol: 'warnung',
-          text: (
-            <>
-              <p>Alle Häuser sind fertig. Diese Zähler gehören zur ganzen Anlage ({objekte.get(anlage.referenz)?.adresse}):</p>
-              <ul class="fehlliste">{offeneListe(anlage.referenz)}</ul>
-            </>
-          ),
-          knoepfe: [
-            { wert: 'jetzt', text: 'Jetzt ablesen', art: 'haupt' },
-            { wert: 'spaeter', text: 'Später' },
-          ],
-        });
-        if (a.wert === 'jetzt') {
-          setAnsicht({ art: 'zaehler', id: anlage.offen[0].id });
-          return;
-        }
-      }
-    }
-    setAnsicht({ art: 'fertig', ref });
+    setAnsicht({ art: 'fertig', wi });
   };
 
   const daten: AppDaten = {
@@ -187,10 +184,11 @@ export function App() {
     ablesungen,
     zaehler,
     objekte,
+    einheiten,
     geheZu,
     meldung,
     naechsterOffener,
-    objektFertigPruefen,
+    einheitFertigPruefen,
     async speichern(a) {
       await speichereAblesung(a);
       abRef.current = new Map(abRef.current).set(a.zaehlerId, a);
@@ -218,11 +216,11 @@ export function App() {
     },
   };
 
-  // Beim Öffnen der App: angefangene, unvollständige Objekte melden
+  // Beim Öffnen der App: angefangene, unvollständige Wirtschaftseinheiten melden
   if (!startGeprueft.current) {
     startGeprueft.current = true;
-    const offen = einst!.zuletzt.find((r) => objektHinweis(r, [...zaehler.values()], abRef.current));
-    if (offen) window.setTimeout(() => objektVerlassen(offen, { art: 'start' }), 300);
+    const offen = zuletztAlsWi(einst!.zuletzt).find((wi) => einheitHinweis(wi, [...zaehler.values()], abRef.current));
+    if (offen) window.setTimeout(() => einheitVerlassen(offen, { art: 'start' }), 300);
   }
 
   return (
@@ -230,13 +228,13 @@ export function App() {
       <FrageKontext.Provider value={fragen}>
         <main>
           {ansicht.art === 'start' && <Start />}
-          {ansicht.art === 'liste' && <Objektliste />}
-          {ansicht.art === 'objekt' && <ObjektSeite key={ansicht.ref} refNr={ansicht.ref} />}
+          {ansicht.art === 'liste' && <Einheitenliste />}
+          {ansicht.art === 'einheit' && <EinheitSeite key={ansicht.wi} wi={ansicht.wi} />}
           {ansicht.art === 'zaehler' && <Erfassung key={ansicht.id} id={ansicht.id} />}
           {ansicht.art === 'wechsel' && <WechselSeite key={ansicht.id} id={ansicht.id} standNeu={ansicht.standNeu} />}
           {ansicht.art === 'keinZugang' && <KeinZugangSeite key={ansicht.id} id={ansicht.id} />}
-          {ansicht.art === 'neu' && <NeuerZaehlerSeite refNr={ansicht.ref} />}
-          {ansicht.art === 'fertig' && <FertigSeite refNr={ansicht.ref} />}
+          {ansicht.art === 'neu' && <NeuerZaehlerSeite wi={ansicht.wi} />}
+          {ansicht.art === 'fertig' && <FertigSeite wi={ansicht.wi} />}
           {ansicht.art === 'uebergabe' && <UebergabeSeite />}
           {ansicht.art === 'einstellungen' && <EinstellungenSeite />}
         </main>

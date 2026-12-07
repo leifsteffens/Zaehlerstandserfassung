@@ -1,10 +1,12 @@
 // Wiederverwendbare Bausteine: Ziffernblock, Dialog, Foto-Knöpfe, Zählerkopf.
 import { createContext } from 'preact';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
-import type { Zaehler } from '../kern/typen';
+import type { Objekt, Zaehler } from '../kern/typen';
+import { uveText } from '../kern/einheiten';
+import { useApp } from './kontext';
 import { nummerTeilen } from '../kern/namen';
 import { deutsch } from '../kern/datum';
-import { Bild, Info, Kamera, MediumSymbol, Warnung } from './symbole';
+import { Bild, Info, Kamera, MediumSymbol, Ort, Warnung } from './symbole';
 
 // ---------- Zahlen ----------
 
@@ -182,7 +184,26 @@ export function FotoKnoepfe(p: {
 
 // ---------- Zählerkopf ----------
 
+/** Wo der Zähler sitzt: UVE, Adresse und der Hinweis aus der Liste. */
+export function Lage({ z, o, gross = false }: { z: Zaehler; o: Objekt | undefined; gross?: boolean }) {
+  const adresse = z.verbrauchsstelle ?? o?.adresse;
+  return (
+    <span class={`lage ${gross ? 'lage-gross' : ''}`}>
+      <Ort groesse={gross ? 28 : 22} />
+      <span>
+        <span class="lage-ort">
+          <strong>{uveText(o)}</strong>
+          {adresse ? ` · ${adresse}` : ''}
+          {gross && o?.ort ? `, ${o.ort}` : ''}
+        </span>
+        {z.hinweis && <span class="lage-hinweis">{z.hinweis}</span>}
+      </span>
+    </span>
+  );
+}
+
 export function Zaehlerkopf({ z, nummer }: { z: Zaehler; nummer?: string }) {
+  const app = useApp();
   const nr = nummer ?? z.zaehlernummer;
   const teile = nr ? nummerTeilen(nr) : null;
   return (
@@ -195,9 +216,12 @@ export function Zaehlerkopf({ z, nummer }: { z: Zaehler; nummer?: string }) {
         </span>
       </div>
       <p class="verbraucher">{z.verbraucher}</p>
-      {(z.hinweis || z.notiz) && (
+      <p class="lage-kasten" aria-label="Wo sitzt der Zähler?">
+        <Lage z={z} o={app.objekte.get(z.referenz)} gross />
+      </p>
+      {z.notiz && (
         <p class="hinweis">
-          <Info groesse={24} /> <span>{[z.hinweis, z.notiz].filter(Boolean).join(' · ')}</span>
+          <Info groesse={24} /> <span>{z.notiz}</span>
         </p>
       )}
       <p class="nummer">

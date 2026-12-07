@@ -2,7 +2,9 @@
 import { useState } from 'preact/hooks';
 import type { Ablesung, Medium } from '../../kern/typen';
 import { heute } from '../../kern/datum';
-import { useApp, zaehlerVon } from '../kontext';
+import { useApp } from '../kontext';
+import { uveText, zaehlerDerEinheit } from '../../kern/einheiten';
+import { wiVon } from '../../kern/vollstaendigkeit';
 import { FotoKnoepfe, Standfeld, Zaehlerkopf, Ziffernblock, eingabeZahl, useFrage } from '../bausteine';
 import { Haken, MediumSymbol } from '../symbole';
 import { Kopf, ohneVerlauf, weiterNachSpeichern } from './erfassung';
@@ -13,7 +15,7 @@ const GRUENDE = ['Raum verschlossen', 'Zähler zugestellt', 'Zähler nicht gefun
 export function KeinZugangSeite({ id }: { id: string }) {
   const app = useApp();
   const z = app.zaehler.get(id)!;
-  const liste = zaehlerVon(z.referenz, app.zaehler);
+  const liste = zaehlerDerEinheit(wiVon(z.referenz), app.zaehler.values());
   const v = app.ablesungen.get(id);
   const [sonstiges, setSonstiges] = useState(false);
   const [text, setText] = useState('');
@@ -79,10 +81,11 @@ export function KeinZugangSeite({ id }: { id: string }) {
 
 const MEDIEN: Medium[] = ['Wasser', 'Strom', 'Gas', 'Fernwärme', 'Wärmemenge'];
 
-export function NeuerZaehlerSeite({ refNr }: { refNr: string }) {
+export function NeuerZaehlerSeite({ wi }: { wi: string }) {
   const app = useApp();
   const fragen = useFrage();
-  const o = app.objekte.get(refNr);
+  const objekte = app.einheiten.get(wi)?.objekte ?? [];
+  const [refNr, setRefNr] = useState<string | null>(objekte.length === 1 ? objekte[0].referenz : null);
   const [nummer, setNummer] = useState('');
   const [medium, setMedium] = useState<Medium | null>(null);
   const [malo, setMalo] = useState('');
@@ -95,6 +98,7 @@ export function NeuerZaehlerSeite({ refNr }: { refNr: string }) {
     setFehler('');
     if (!nummer.trim()) return setFehler('Bitte geben Sie die Zählernummer ein.');
     if (!medium) return setFehler('Bitte wählen Sie, was der Zähler misst.');
+    if (!refNr) return setFehler('Bitte wählen Sie, wo der Zähler sitzt.');
     const s = eingabeZahl(stand);
     if (s == null) return setFehler('Bitte geben Sie den Zählerstand ein.');
     if (!foto) {
@@ -131,20 +135,18 @@ export function NeuerZaehlerSeite({ refNr }: { refNr: string }) {
       verlauf: [],
     });
     app.meldung('Zusätzlicher Zähler gespeichert und für das Büro markiert.');
-    app.geheZu({ art: 'objekt', ref: refNr });
+    app.geheZu({ art: 'einheit', wi });
   }
 
   return (
     <div class="seite erfassung">
       <header class="kopfzeile">
-        <button type="button" class="kopf-zurueck" onClick={() => app.geheZu({ art: 'objekt', ref: refNr })}>
+        <button type="button" class="kopf-zurueck" onClick={() => app.geheZu({ art: 'einheit', wi })}>
           ‹ Zurück
         </button>
         <h1 tabIndex={-1} class="kopf-titel">
           Zähler fehlt in der Liste
-          <span class="kopf-unter">
-            {refNr} · {o?.adresse}
-          </span>
+          <span class="kopf-unter">WI {wi}</span>
         </h1>
       </header>
       <div class="erfassung-raster">
@@ -161,6 +163,22 @@ export function NeuerZaehlerSeite({ refNr }: { refNr: string }) {
               </button>
             ))}
           </fieldset>
+          {objekte.length > 1 && (
+            <fieldset class="medium-wahl">
+              <legend>Wo sitzt der Zähler?</legend>
+              {objekte.map((o) => (
+                <button
+                  type="button"
+                  key={o.referenz}
+                  class={`knopf neben ${refNr === o.referenz ? 'gewaehlt' : ''}`}
+                  aria-pressed={refNr === o.referenz}
+                  onClick={() => setRefNr(o.referenz)}
+                >
+                  {uveText(o)} · {o.adresse}
+                </button>
+              ))}
+            </fieldset>
+          )}
           <label class="feld">
             <span>Marktlokation (falls bekannt, 11 Ziffern)</span>
             <input type="text" inputMode="numeric" value={malo} onInput={(e) => setMalo((e.target as HTMLInputElement).value)} />

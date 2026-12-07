@@ -1,19 +1,20 @@
-// Objekt: alle Zähler mit Stand, Suche nach den letzten vier Ziffern, „Zähler fehlt in der Liste“.
+// Wirtschaftseinheit: alle Zähler mit Lage und Stand, Suche nach den letzten Ziffern, „Zähler fehlt in der Liste“.
 import { useState } from 'preact/hooks';
-import { objektstand, zustand } from '../../kern/vollstaendigkeit';
-import { useApp, zaehlerVon } from '../kontext';
+import { einheitstand, zustand } from '../../kern/vollstaendigkeit';
+import { zaehlerDerEinheit } from '../../kern/einheiten';
+import { useApp } from '../kontext';
 import { Haken, Kreuz, MediumSymbol, Offen, Plus, Senden } from '../symbole';
-import { standText } from '../bausteine';
+import { Lage, standText } from '../bausteine';
 
-export function ObjektSeite({ refNr }: { refNr: string }) {
+export function EinheitSeite({ wi }: { wi: string }) {
   const app = useApp();
-  const o = app.objekte.get(refNr);
+  const e = app.einheiten.get(wi);
   const [suche, setSuche] = useState('');
-  const alle = zaehlerVon(refNr, app.zaehler);
-  const s = objektstand(refNr, [...app.zaehler.values()], app.ablesungen);
+  const alle = zaehlerDerEinheit(wi, app.zaehler.values());
+  const s = einheitstand(wi, [...app.zaehler.values()], app.ablesungen);
   const q = suche.replace(/\s/g, '');
   const liste = q ? alle.filter((z) => (z.zaehlernummer ?? z.nummerText).replace(/\s/g, '').includes(q)) : alle;
-  const neue = [...app.ablesungen.values()].filter((a) => a.neuerZaehler && a.referenz === refNr);
+  const neue = [...app.ablesungen.values()].filter((a) => a.neuerZaehler && a.referenz.split('.')[0] === wi);
 
   return (
     <div class="seite">
@@ -22,19 +23,15 @@ export function ObjektSeite({ refNr }: { refNr: string }) {
           ‹ Start
         </button>
       </header>
-      <h1 tabIndex={-1}>
-        {o?.objekt ? `Objekt ${refNr}` : `WI ${refNr}, ganze Anlage`}
-      </h1>
-      <p class="adresse">
-        {o?.adresse}, {o?.plz} {o?.ort}
-      </p>
+      <h1 tabIndex={-1}>WI {wi}</h1>
+      <p class="adresse">{e?.orte.join(', ')}</p>
       <p class="fortschritt">
-        {s.abgelesen} von {s.soll} abgelesen{s.keinZugang ? `, ${s.keinZugang} kein Zugang` : ''}
+        {s.abgelesen} von {s.soll} Zählern abgelesen{s.keinZugang ? `, ${s.keinZugang} kein Zugang` : ''}
       </p>
 
       <label class="feld">
         <span>Suche nach den letzten Ziffern der Zählernummer</span>
-        <input type="text" inputMode="numeric" value={suche} onInput={(e) => setSuche((e.target as HTMLInputElement).value)} />
+        <input type="text" inputMode="numeric" value={suche} onInput={(ev) => setSuche((ev.target as HTMLInputElement).value)} />
       </label>
 
       <div class="zaehlerliste">
@@ -47,10 +44,8 @@ export function ObjektSeite({ refNr }: { refNr: string }) {
                 <MediumSymbol medium={z.medium} groesse={26} />
                 <strong>{z.verbraucher}</strong>
               </span>
-              <span class="zk-zeile">
-                Nr. {z.zaehlernummer ? <>…<strong>{z.zaehlernummer.slice(-4)}</strong></> : 'ohne Nummer'}
-                {z.hinweis ? ` · ${z.hinweis}` : ''}
-              </span>
+              <span class="zk-zeile">Nr. {z.zaehlernummer ? <>…<strong>{z.zaehlernummer.slice(-4)}</strong></> : 'ohne Nummer'}</span>
+              <Lage z={z} o={app.objekte.get(z.referenz)} />
               <span class="zk-status">
                 {st === 'abgelesen' && (
                   <>
@@ -83,28 +78,26 @@ export function ObjektSeite({ refNr }: { refNr: string }) {
         ))}
       </div>
 
-      <button type="button" class="knopf neben gross" onClick={() => app.geheZu({ art: 'neu', ref: refNr })}>
+      <button type="button" class="knopf neben gross" onClick={() => app.geheZu({ art: 'neu', wi })}>
         <Plus /> Zähler fehlt in der Liste
       </button>
-      <button type="button" class="knopf haupt gross" onClick={() => app.objektFertigPruefen(refNr)}>
-        <Haken /> Objekt fertig
+      <button type="button" class="knopf haupt gross" onClick={() => app.einheitFertigPruefen(wi)}>
+        <Haken /> WI {wi} fertig
       </button>
     </div>
   );
 }
 
-export function FertigSeite({ refNr }: { refNr: string }) {
+export function FertigSeite({ wi }: { wi: string }) {
   const app = useApp();
-  const o = app.objekte.get(refNr);
-  const s = objektstand(refNr, [...app.zaehler.values()], app.ablesungen);
+  const e = app.einheiten.get(wi);
+  const s = einheitstand(wi, [...app.zaehler.values()], app.ablesungen);
   return (
     <div class="seite">
       <div class="fertig-kasten" role="status">
         <Haken groesse={64} />
-        <h1 tabIndex={-1}>{o?.objekt ? `Objekt ${refNr}` : `WI ${refNr}`} ist vollständig.</h1>
-        <p>
-          {o?.adresse}, {o?.ort}
-        </p>
+        <h1 tabIndex={-1}>WI {wi} ist vollständig.</h1>
+        <p>{e?.orte.join(', ')}</p>
         <p>
           {s.abgelesen} abgelesen{s.keinZugang ? `, ${s.keinZugang} ohne Zugang` : ''}.
         </p>
@@ -113,10 +106,10 @@ export function FertigSeite({ refNr }: { refNr: string }) {
         <Senden /> Jetzt ans Büro übergeben
       </button>
       <button type="button" class="knopf neben gross" onClick={() => app.geheZu({ art: 'start' })}>
-        Nächstes Objekt wählen
+        Nächste WI wählen
       </button>
-      <button type="button" class="knopf neben" onClick={() => app.geheZu({ art: 'objekt', ref: refNr })}>
-        Zähler dieses Objekts ansehen
+      <button type="button" class="knopf neben" onClick={() => app.geheZu({ art: 'einheit', wi })}>
+        Zähler dieser WI ansehen
       </button>
     </div>
   );

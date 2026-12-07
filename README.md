@@ -8,7 +8,7 @@ Web-App für iPhone und iPad zum Ablesen von Wasser-, Strom-, Gas- und Wärmezä
 
 1. Das Büro schickt die Zählerliste (`ablesepaket-2026.json`) per E-Mail.
 2. Die App wird über Safari geöffnet und zum Home-Bildschirm hinzugefügt.
-3. Zählerliste laden, Namen wählen, ablesen.
+3. Zählerliste laden, Namen wählen, Wirtschaftseinheit (WI) wählen: Die App zeigt alle Zähler der WI, beim Zähler steht die genaue Lage (UVE, Adresse, Hinweis aus der Liste).
 4. „Ans Büro übergeben“ erzeugt eine Excel-Datei im Aufbau der Masterliste und die Fotos als einzelne JPG-Dateien (nur die noch nicht übergebenen). Alles wird über die Upload-Seite in CenterDevice abgelegt.
 
 ## Entwicklung

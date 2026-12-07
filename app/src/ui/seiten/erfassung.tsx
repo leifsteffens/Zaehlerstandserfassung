@@ -4,7 +4,9 @@ import type { Ablesung, Zaehler } from '../../kern/typen';
 import { deutsch, heute } from '../../kern/datum';
 import { pruefeRueckgang } from '../../kern/verbrauch';
 import { auswerten, erwartetFuer, schwelleFuer } from '../../kern/auswerten';
-import { useApp, zaehlerVon, type AppDaten } from '../kontext';
+import { useApp, type AppDaten } from '../kontext';
+import { zaehlerDerEinheit } from '../../kern/einheiten';
+import { wiVon } from '../../kern/vollstaendigkeit';
 import { FotoKnoepfe, Standfeld, Zaehlerkopf, Ziffernblock, eingabeZahl, mengeText, standText, useFrage, type Antwort, type Frage } from '../bausteine';
 import { Haken, Kreuz, Liste, Schloss, Tausch } from '../symbole';
 
@@ -13,11 +15,12 @@ export function ohneVerlauf(a: Ablesung): Omit<Ablesung, 'verlauf'> {
   return rest;
 }
 
-/** Nach dem Speichern: nächster offener Zähler, sonst Prüfung „Objekt fertig“. */
+/** Nach dem Speichern: nächster offener Zähler der WI, sonst Prüfung „WI fertig“. */
 export function weiterNachSpeichern(app: AppDaten, z: Zaehler) {
-  const n = app.naechsterOffener(z.referenz, z.id);
+  const wi = wiVon(z.referenz);
+  const n = app.naechsterOffener(wi, z.id);
   if (n) app.geheZu({ art: 'zaehler', id: n.id });
-  else app.objektFertigPruefen(z.referenz);
+  else app.einheitFertigPruefen(wi);
 }
 
 /**
@@ -75,9 +78,8 @@ export function Erfassung({ id }: { id: string }) {
   const app = useApp();
   const fragen = useFrage();
   const z = app.zaehler.get(id)!;
-  const o = app.objekte.get(z.referenz);
   const vorhanden = app.ablesungen.get(id);
-  const liste = zaehlerVon(z.referenz, app.zaehler);
+  const liste = zaehlerDerEinheit(wiVon(z.referenz), app.zaehler.values());
   const nr = liste.findIndex((x) => x.id === id) + 1;
 
   const [werte, setWerte] = useState<string[]>(
@@ -335,7 +337,7 @@ export function Erfassung({ id }: { id: string }) {
         </div>
       </div>
       <nav class="weitere-knoepfe" aria-label="Weitere Möglichkeiten">
-        <button type="button" class="knopf neben" onClick={() => app.geheZu({ art: 'objekt', ref: z.referenz })}>
+        <button type="button" class="knopf neben" onClick={() => app.geheZu({ art: 'einheit', wi: wiVon(z.referenz) })}>
           <Liste /> Anderer Zähler
         </button>
         <button type="button" class="knopf neben" onClick={() => app.geheZu({ art: 'wechsel', id, standNeu: werte[0] || undefined }, true)}>
@@ -345,23 +347,20 @@ export function Erfassung({ id }: { id: string }) {
           <Schloss /> Kein Zugang
         </button>
       </nav>
-      <p class="fusszeile">
-        {o?.adresse}, {o?.ort}
-      </p>
     </div>
   );
 }
 
 export function Kopf({ z, nr, anzahl }: { z: Zaehler; nr: number; anzahl: number }) {
   const app = useApp();
-  const o = app.objekte.get(z.referenz);
+  const wi = wiVon(z.referenz);
   return (
     <header class="kopfzeile">
-      <button type="button" class="kopf-zurueck" onClick={() => app.geheZu({ art: 'start' })}>
-        ‹ Start
+      <button type="button" class="kopf-zurueck" onClick={() => app.geheZu({ art: 'einheit', wi })}>
+        ‹ Alle Zähler
       </button>
       <h1 tabIndex={-1} class="kopf-titel">
-        {o?.objekt ? z.referenz : `WI ${z.referenz}`} · {o?.adresse}
+        WI {wi}
         <span class="kopf-unter">
           Zähler {nr} von {anzahl} · Stichtag {deutsch(app.paket.stichtag)}
         </span>

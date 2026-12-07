@@ -1,6 +1,7 @@
 // Ans Büro übergeben: 1. Dateien erstellen, 2. sichern (Teilen-Menü), 3. in CenterDevice hochladen.
 import { useState } from 'preact/hooks';
-import { objektHinweis } from '../../kern/vollstaendigkeit';
+import { einheitHinweis } from '../../kern/vollstaendigkeit';
+import { adressenText } from '../../kern/einheiten';
 import { dateienWeitergeben, inTeile, istNeu, uebergabeErstellen, type Uebergabe } from '../../daten/uebergabe';
 import { useApp } from '../kontext';
 import { Haken, Senden, Warnung } from '../symbole';
@@ -15,7 +16,7 @@ export function UebergabeSeite() {
   const alle = [...app.ablesungen.values()];
   const neu = alle.filter(istNeu);
   const schonUebergeben = alle.length - neu.length;
-  const offeneObjekte = app.paket.objekte.filter((o) => objektHinweis(o.referenz, [...app.zaehler.values()], app.ablesungen));
+  const offeneEinheiten = [...app.einheiten.values()].filter((e) => einheitHinweis(e.wi, [...app.zaehler.values()], app.ablesungen));
   const [alleFotos, setAlleFotos] = useState(neu.length === 0);
   const [dateien, setDateien] = useState<Uebergabe | null>(null);
   const [schritt, setSchritt] = useState<'start' | 'erstellt' | 'gesichert'>('start');
@@ -91,15 +92,15 @@ export function UebergabeSeite() {
         {alle.length} Ablesungen auf diesem Gerät, davon {neu.length} noch nicht übergeben.
       </p>
 
-      {offeneObjekte.length > 0 && (
+      {offeneEinheiten.length > 0 && (
         <div class="warnkasten" role="note">
           <Warnung groesse={32} />
           <div>
-            <strong>Diese Objekte sind noch nicht vollständig:</strong>
+            <strong>Diese WI sind noch nicht vollständig:</strong>
             <ul>
-              {offeneObjekte.map((o) => (
-                <li key={o.referenz}>
-                  {o.referenz}, {o.adresse}
+              {offeneEinheiten.map((e) => (
+                <li key={e.wi}>
+                  WI {e.wi}, {adressenText(e)}
                 </li>
               ))}
             </ul>

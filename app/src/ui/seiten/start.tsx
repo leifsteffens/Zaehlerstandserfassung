@@ -1,7 +1,7 @@
-// Startseite: angefangene Objekte, die drei nächsten Objekte, Suche. Liste aller Objekte.
+// Startseite: angefangene WI, die drei nächsten WI, Suche. Liste aller Wirtschaftseinheiten.
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import type { Objekt } from '../../kern/typen';
-import { objektstand } from '../../kern/vollstaendigkeit';
+import { einheitstand, wiVon } from '../../kern/vollstaendigkeit';
+import { adressenText, type Einheit } from '../../kern/einheiten';
 import { deutsch } from '../../kern/datum';
 import { entfernung, entfernungText, letztePosition, standortBestimmen, type Position } from '../../daten/ort';
 import { useApp } from '../kontext';
@@ -15,23 +15,29 @@ function normal(s: string): string {
     .replace(/[^a-z0-9äöü]/g, '');
 }
 
-export function useObjekte() {
+export function useEinheiten() {
   const app = useApp();
-  const { paket, einst } = app;
-  const alle = paket.objekte;
-  const meine = useMemo(() => alle.filter((o) => o.ableser.includes(einst.ableser ?? '')), [alle, einst.ableser]);
+  const { einst } = app;
+  const alle = useMemo(() => [...app.einheiten.values()], [app.einheiten]);
+  const meine = useMemo(() => alle.filter((e) => e.ableser.includes(einst.ableser ?? '')), [alle, einst.ableser]);
   const nurMeine = einst.nurMeine && meine.length > 0;
-  return { liste: nurMeine ? meine : alle, nurMeine, hatMeine: meine.length > 0 };
+  return { liste: nurMeine ? meine : alle, alle, nurMeine, hatMeine: meine.length > 0 };
+}
+
+/** Kürzeste Entfernung zu einem Haus der WI */
+function abstandZu(pos: Position, e: Einheit): number | null {
+  if (!e.punkte.length) return null;
+  return Math.min(...e.punkte.map((p) => entfernung(pos, p)));
 }
 
 function Umschalter() {
   const app = useApp();
-  const { nurMeine, hatMeine } = useObjekte();
+  const { nurMeine, hatMeine } = useEinheiten();
   if (!hatMeine) return null;
   return (
-    <div class="umschalter" role="group" aria-label="Welche Objekte">
+    <div class="umschalter" role="group" aria-label="Welche Wirtschaftseinheiten">
       <button type="button" aria-pressed={nurMeine} class={nurMeine ? 'an' : ''} onClick={() => app.setzeEinst({ ...app.einst, nurMeine: true })}>
-        Meine Objekte
+        Meine WI
       </button>
       <button type="button" aria-pressed={!nurMeine} class={!nurMeine ? 'an' : ''} onClick={() => app.setzeEinst({ ...app.einst, nurMeine: false })}>
         Alle
@@ -40,23 +46,19 @@ function Umschalter() {
   );
 }
 
-export function ObjektKnopf({ o, abstand }: { o: Objekt; abstand?: number }) {
+export function EinheitKnopf({ e, abstand }: { e: Einheit; abstand?: number | null }) {
   const app = useApp();
-  const s = objektstand(o.referenz, [...app.zaehler.values()], app.ablesungen);
-  const oeffnen = () => {
-    const z = app.naechsterOffener(o.referenz);
-    app.geheZu(z ? { art: 'zaehler', id: z.id } : { art: 'objekt', ref: o.referenz });
-  };
+  const s = einheitstand(e.wi, [...app.zaehler.values()], app.ablesungen);
   const fertig = s.fertig && s.begonnen;
   return (
-    <button type="button" class={`objekt-knopf ${fertig ? 'fertig' : s.begonnen ? 'begonnen' : ''}`} onClick={oeffnen}>
-      <span class="objekt-ref">{o.objekt ? o.referenz : `WI ${o.referenz}, ganze Anlage`}</span>
+    <button type="button" class={`objekt-knopf ${fertig ? 'fertig' : s.begonnen ? 'begonnen' : ''}`} onClick={() => app.geheZu({ art: 'einheit', wi: e.wi })}>
+      <span class="objekt-ref">WI {e.wi}</span>
       <span class="objekt-adresse">
-        {o.adresse}, {o.ort}
+        {adressenText(e)}, {e.orte.join(', ')}
       </span>
       <span class="objekt-stand">
         {fertig ? <Haken groesse={22} /> : s.begonnen ? <Warnung groesse={22} /> : null}
-        {s.abgelesen} von {s.soll} abgelesen
+        {s.abgelesen} von {s.soll} Zählern abgelesen
         {s.keinZugang ? `, ${s.keinZugang} kein Zugang` : ''}
         {abstand != null ? ` · ${entfernungText(abstand)}` : ''}
       </span>
@@ -67,7 +69,7 @@ export function ObjektKnopf({ o, abstand }: { o: Objekt; abstand?: number }) {
 export function Start() {
   const app = useApp();
   const { paket, einst } = app;
-  const { liste } = useObjekte();
+  const { liste, alle } = useEinheiten();
   const [pos, setPos] = useState<Position | null>(letztePosition());
   const [ortFehler, setOrtFehler] = useState('');
   const [suche, setSuche] = useState('');
@@ -79,14 +81,15 @@ export function Start() {
     try {
       const p = await standortBestimmen();
       setPos(p);
-      // Angefangenes Objekt mehr als 200 m entfernt?
-      const offen = einst.zuletzt.find((r) => {
-        const s = objektstand(r, [...app.zaehler.values()], app.ablesungen);
+      // Angefangene WI mehr als 200 m entfernt?
+      const offen = [...new Set(einst.zuletzt.map(wiVon))].find((wi) => {
+        const s = einheitstand(wi, [...app.zaehler.values()], app.ablesungen);
         return s.begonnen && !s.fertig;
       });
-      const o = offen ? app.objekte.get(offen) : undefined;
-      if (o?.lat != null && o.lon != null && entfernung(p, { lat: o.lat, lon: o.lon }) > 200) {
-        app.meldung(`Objekt ${o.referenz} ist noch nicht vollständig. Es steht oben unter „Angefangen“.`);
+      const e = offen ? app.einheiten.get(offen) : undefined;
+      const d = e ? abstandZu(p, e) : null;
+      if (e && d != null && d > 200) {
+        app.meldung(`WI ${e.wi} ist noch nicht vollständig. Sie steht oben unter „Angefangen“.`);
       }
     } catch (e) {
       setOrtFehler((e as Error).message);
@@ -99,18 +102,16 @@ export function Start() {
     if (!pos) bestimmen();
   }, []);
 
-  const angefangen = liste
-    .concat(paket.objekte.filter((o) => !liste.includes(o)))
-    .filter((o) => {
-      const s = objektstand(o.referenz, [...app.zaehler.values()], app.ablesungen);
-      return s.begonnen && !s.fertig;
-    });
+  const angefangen = alle.filter((e) => {
+    const s = einheitstand(e.wi, [...app.zaehler.values()], app.ablesungen);
+    return s.begonnen && !s.fertig;
+  });
 
   const naechste = useMemo(() => {
     if (!pos) return [];
     return liste
-      .filter((o) => o.lat != null && o.lon != null)
-      .map((o) => ({ o, d: entfernung(pos, { lat: o.lat!, lon: o.lon! }) }))
+      .map((e) => ({ e, d: abstandZu(pos, e) }))
+      .filter((x): x is { e: Einheit; d: number } => x.d != null)
       .sort((a, b) => a.d - b.d)
       .slice(0, 3);
   }, [pos, liste]);
@@ -118,12 +119,20 @@ export function Start() {
   const treffer = useMemo(() => {
     const q = normal(suche);
     if (!q) return [];
-    return paket.objekte
-      .filter((o) => normal(`${o.referenz} ${o.wi}${o.objekt ?? ''} ${o.adresse} ${o.ort}`).includes(q) || o.referenz.startsWith(suche.trim()))
+    const wiSuche = wiVon(suche.trim());
+    return alle
+      .filter(
+        (e) =>
+          e.wi === wiSuche.padStart(3, '0') ||
+          normal(`${e.wi} ${e.objekte.map((o) => o.referenz).join(' ')} ${e.adressen.join(' ')} ${e.orte.join(' ')}`).includes(q),
+      )
       .slice(0, 30);
-  }, [suche, paket]);
+  }, [suche, alle]);
 
-  const zuletzt = einst.zuletzt.map((r) => app.objekte.get(r)).filter((o): o is Objekt => !!o && !angefangen.includes(o)).slice(0, 4);
+  const zuletzt = [...new Set(einst.zuletzt.map(wiVon))]
+    .map((wi) => app.einheiten.get(wi))
+    .filter((e): e is Einheit => !!e && !angefangen.includes(e))
+    .slice(0, 4);
   const nichtUebergeben = [...app.ablesungen.values()].filter((a) => !a.uebergeben || a.uebergeben < a.geaendert).length;
   const name = paket.ableser.find((a) => a.kuerzel === einst.ableser)?.name ?? 'ohne Namen';
 
@@ -167,8 +176,8 @@ export function Start() {
             <Warnung groesse={26} /> Angefangen, noch nicht fertig
           </h2>
           <div class="objektliste">
-            {angefangen.map((o) => (
-              <ObjektKnopf key={o.referenz} o={o} />
+            {angefangen.map((e) => (
+              <EinheitKnopf key={e.wi} e={e} />
             ))}
           </div>
         </section>
@@ -183,8 +192,8 @@ export function Start() {
         {sucht && <p>Der Standort wird bestimmt …</p>}
         {ortFehler && <p class="fehler">{ortFehler}</p>}
         <div class="objektliste">
-          {naechste.map(({ o, d }) => (
-            <ObjektKnopf key={o.referenz} o={o} abstand={d} />
+          {naechste.map(({ e, d }) => (
+            <EinheitKnopf key={e.wi} e={e} abstand={d} />
           ))}
         </div>
         <button type="button" class="knopf neben" onClick={bestimmen} disabled={sucht}>
@@ -194,16 +203,16 @@ export function Start() {
 
       <section>
         <h2>
-          <Lupe groesse={26} /> Objekt suchen
+          <Lupe groesse={26} /> WI suchen
         </h2>
         <label class="feld">
-          <span>WI, Objekt oder Adresse</span>
-          <input type="search" value={suche} onInput={(e) => setSuche((e.target as HTMLInputElement).value)} placeholder="z. B. 011.02 oder Straße" />
+          <span>WI oder Adresse</span>
+          <input type="search" value={suche} onInput={(e) => setSuche((e.target as HTMLInputElement).value)} placeholder="z. B. 011 oder Straße" />
         </label>
-        {suche && treffer.length === 0 && <p>Kein Objekt gefunden. Bitte prüfen Sie die Schreibweise.</p>}
+        {suche && treffer.length === 0 && <p>Keine WI gefunden. Bitte prüfen Sie die Schreibweise.</p>}
         <div class="objektliste">
-          {treffer.map((o) => (
-            <ObjektKnopf key={o.referenz} o={o} />
+          {treffer.map((e) => (
+            <EinheitKnopf key={e.wi} e={e} />
           ))}
         </div>
       </section>
@@ -212,25 +221,23 @@ export function Start() {
         <section>
           <h2>Zuletzt benutzt</h2>
           <div class="objektliste">
-            {zuletzt.map((o) => (
-              <ObjektKnopf key={o.referenz} o={o} />
+            {zuletzt.map((e) => (
+              <EinheitKnopf key={e.wi} e={e} />
             ))}
           </div>
         </section>
       )}
 
       <button type="button" class="knopf neben gross" onClick={() => app.geheZu({ art: 'liste' })}>
-        <Liste /> Alle Objekte als Liste
+        <Liste /> Alle WI als Liste
       </button>
     </div>
   );
 }
 
-export function Objektliste() {
+export function Einheitenliste() {
   const app = useApp();
-  const { liste, nurMeine } = useObjekte();
-  // Gleiche Adresse direkt untereinander: nach Adresse, dann Referenz sortieren
-  const sortiert = [...liste].sort((a, b) => a.referenz.localeCompare(b.referenz));
+  const { liste, nurMeine } = useEinheiten();
   return (
     <div class="seite">
       <header class="kopfzeile">
@@ -238,12 +245,12 @@ export function Objektliste() {
           ‹ Start
         </button>
       </header>
-      <h1 tabIndex={-1}>{nurMeine ? 'Meine Objekte' : 'Alle Objekte'}</h1>
+      <h1 tabIndex={-1}>{nurMeine ? 'Meine Wirtschaftseinheiten' : 'Alle Wirtschaftseinheiten'}</h1>
       <Umschalter />
-      <p>{sortiert.length} Objekte</p>
+      <p>{liste.length} WI</p>
       <div class="objektliste">
-        {sortiert.map((o) => (
-          <ObjektKnopf key={o.referenz} o={o} />
+        {liste.map((e) => (
+          <EinheitKnopf key={e.wi} e={e} />
         ))}
       </div>
     </div>

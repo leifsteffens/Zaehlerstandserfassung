@@ -48,6 +48,8 @@ export interface Zaehler {
   zaehlernummer: string | null; // null = keine lesbare Nummer
   nummerText: string; // so wie in der Liste
   marktlokation?: string;
+  /** Straße/Verbrauchsstelle dieses Zählers aus der Liste, falls vorhanden */
+  verbrauchsstelle?: string;
   medium: Medium;
   zaehlerart: Zaehlerart;
   verbraucher: string;

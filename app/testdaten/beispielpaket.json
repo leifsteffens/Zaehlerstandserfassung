@@ -160,7 +160,8 @@
     440
    ],
    "warmwasserUeberHeizung": false,
-   "pruefbar": true
+   "pruefbar": true,
+   "hinweis": "Treppenhaus 1. OG"
   },
   {
    "id": "Z5",
@@ -248,7 +249,8 @@
     105
    ],
    "warmwasserUeberHeizung": false,
-   "pruefbar": false
+   "pruefbar": false,
+   "verbrauchsstelle": "Musterweg 1-3, Heizzentrale"
   },
   {
    "id": "Z8",

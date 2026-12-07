@@ -25,7 +25,24 @@ export interface Objektstand {
 }
 
 export function objektstand(referenz: string, zaehler: Zaehler[], ablesungen: Map<string, Ablesung>): Objektstand {
-  const liste = zaehler.filter((z) => z.referenz === referenz);
+  return stand(referenz, zaehler.filter((z) => z.referenz === referenz), ablesungen);
+}
+
+/** WI einer Referenz: '011.02' → '011' */
+export const wiVon = (referenz: string) => referenz.split('.')[0];
+
+/** Stand einer ganzen Wirtschaftseinheit (alle Objekte und die Zähler der ganzen Anlage). */
+export function einheitstand(wi: string, zaehler: Zaehler[], ablesungen: Map<string, Ablesung>): Objektstand {
+  return stand(wi, zaehler.filter((z) => wiVon(z.referenz) === wi), ablesungen);
+}
+
+/** Hinweis beim Verlassen einer Wirtschaftseinheit: nur wenn begonnen und noch Zähler offen. */
+export function einheitHinweis(wi: string, zaehler: Zaehler[], ablesungen: Map<string, Ablesung>): Objektstand | null {
+  const s = einheitstand(wi, zaehler, ablesungen);
+  return s.begonnen && !s.fertig ? s : null;
+}
+
+function stand(referenz: string, liste: Zaehler[], ablesungen: Map<string, Ablesung>): Objektstand {
   let abgelesen = 0;
   let keinZugang = 0;
   const offen: Zaehler[] = [];

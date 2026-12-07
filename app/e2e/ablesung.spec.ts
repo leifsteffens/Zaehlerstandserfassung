@@ -24,11 +24,20 @@ async function dateienSichern(page: Page, anzahl: number, klick: () => Promise<v
   return downloads;
 }
 
-/** Ersten Zähler von 900.01 mit Foto ablesen und zurück zum Start. */
+/** WI über die Suche öffnen. */
+async function wiOeffnen(page: Page, wi: string) {
+  await page.getByLabel('WI oder Adresse').fill(wi);
+  const suche = page.locator('section', { has: page.getByRole('heading', { name: /WI suchen/ }) });
+  await suche.locator('.objekt-knopf', { hasText: `WI ${wi}` }).click();
+  await expect(page.getByRole('heading', { name: `WI ${wi}`, exact: true })).toBeVisible();
+}
+
+const zaehlerKnopf = (page: Page, text: string) => page.locator('.zaehler-knopf', { hasText: text });
+
+/** Allgemeinstrom (UVE 01) mit Foto ablesen und zurück zum Start. */
 async function einenZaehlerAblesen(page: Page) {
-  await page.getByLabel('WI, Objekt oder Adresse').fill('900.01');
-  const suche = page.locator('section', { has: page.getByRole('heading', { name: /Objekt suchen/ }) });
-  await suche.locator('.objekt-knopf', { hasText: '900.01' }).click();
+  await wiOeffnen(page, '900');
+  await zaehlerKnopf(page, 'Allgemeinstrom').click();
   await expect(page.locator('.verbraucher')).toHaveText('Allgemeinstrom');
   await tippe(page, '47640');
   await page.locator('#kamera-eingabe').setInputFiles(FOTO);
@@ -38,6 +47,7 @@ async function einenZaehlerAblesen(page: Page) {
   const stimmt = page.getByRole('alertdialog').getByRole('button', { name: 'Stimmt so' });
   await stimmt.waitFor({ timeout: 1500 }).then(() => stimmt.click(), () => undefined);
   await expect(page.locator('.verbraucher')).toHaveText('Wasser');
+  await page.getByRole('button', { name: '‹ Alle Zähler' }).click();
   await page.getByRole('button', { name: '‹ Start' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Später' }).click();
   await expect(page.getByRole('heading', { name: 'Zählerablesung' })).toBeVisible();
@@ -50,29 +60,47 @@ async function einrichten(page: Page) {
   await expect(page.getByRole('heading', { name: 'Zählerablesung' })).toBeVisible();
 }
 
-test('Objekt ablesen: Foto, Hinweis bei Abweichung, Überlauf, Objekt fertig', async ({ page }) => {
+test('WI ablesen: alle Zähler mit Lage, Foto, Hinweis bei Abweichung, Überlauf', async ({ page }) => {
   await einrichten(page);
+  // Start: eine Zeile je Wirtschaftseinheit, nicht je Haus
   const naehe = page.locator('section', { has: page.getByRole('heading', { name: /In Ihrer Nähe/ }) });
-  await expect(naehe.locator('.objekt-knopf').first()).toContainText('900.01');
-  await expect(naehe.locator('.objekt-knopf').first()).toContainText('0 von 3 abgelesen');
+  await expect(naehe.locator('.objekt-knopf')).toHaveCount(1); // TST hat nur WI 900
+  await expect(naehe.locator('.objekt-knopf').first()).toContainText('WI 900');
+  await expect(naehe.locator('.objekt-knopf').first()).toContainText('0 von 6 Zählern abgelesen');
+  await page.screenshot({ path: `test-results/start-${test.info().project.name}.png`, fullPage: true });
 
-  // Tipp 1: Objekt antippen, der erste offene Zähler erscheint
+  // WI antippen: alle sechs Zähler, jeder mit UVE, Adresse und Lage-Hinweis
   await naehe.locator('.objekt-knopf').first().click();
+  await expect(page.getByRole('heading', { name: 'WI 900', exact: true })).toBeVisible();
+  await expect(page.locator('.zaehler-knopf')).toHaveCount(6);
+  await expect(page.locator('.zaehler-knopf').first()).toContainText('Ganze Anlage · Musterweg 1-3, Heizzentrale');
+  await expect(zaehlerKnopf(page, 'Allgemeinstrom')).toContainText('UVE 01 · Musterweg 1');
+  await expect(zaehlerKnopf(page, 'Allgemeinstrom')).toContainText('Keller, Zählerschrank links');
+  await expect(zaehlerKnopf(page, '…0001')).toContainText('UVE 02 · Musterweg 3');
+  await page.screenshot({ path: `test-results/wi-${test.info().project.name}.png`, fullPage: true });
+
+  // Zähler antippen: genaue Lage steht beim Zähler
+  await zaehlerKnopf(page, 'Allgemeinstrom').click();
   await expect(page.locator('.verbraucher')).toHaveText('Allgemeinstrom');
   await expect(page.locator('.nummer-ende')).toHaveText('3456');
+  await expect(page.locator('.lage-kasten')).toContainText('UVE 01 · Musterweg 1, Beispielstadt');
+  await expect(page.locator('.lage-kasten')).toContainText('Keller, Zählerschrank links');
+  await expect(page.getByText('Zähler 2 von 6')).toBeVisible();
+  await page.screenshot({ path: `test-results/zaehler-${test.info().project.name}.png`, fullPage: true });
 
   // 3.250 kWh, erwartet anteilig zum Ablesedatum (am 31.12. wären es 2.600): Hinweis „… % mehr“
   await tippe(page, '48460');
-  await page.locator('#kamera-eingabe').setInputFiles(FOTO); // Tipp 2 (Kamera)
+  await page.locator('#kamera-eingabe').setInputFiles(FOTO);
   await expect(page.getByText('Foto ist da')).toBeVisible();
-  await page.getByRole('button', { name: 'Speichern' }).click(); // Tipp 3
+  await page.getByRole('button', { name: 'Speichern' }).click();
   const dialog = page.getByRole('alertdialog');
   await expect(dialog).toContainText('Bitte Zählerstand prüfen.');
   await expect(dialog).toContainText(/Verbrauch 3\.250 kWh, erwartet etwa [\d.]+ kWh\. Das sind \d+ % mehr\./);
   await dialog.getByRole('button', { name: 'Stimmt so' }).click();
 
-  // Zweiter Zähler kommt automatisch: nur Foto und Speichern
+  // Nächster Zähler der WI kommt automatisch
   await expect(page.locator('.verbraucher')).toHaveText('Wasser');
+  await expect(page.locator('.lage-kasten')).toContainText('Hausanschlussraum');
   await tippe(page, '2950');
   await page.locator('#kamera-eingabe').setInputFiles(FOTO);
   await expect(page.getByText('Foto ist da')).toBeVisible();
@@ -80,19 +108,47 @@ test('Objekt ablesen: Foto, Hinweis bei Abweichung, Überlauf, Objekt fertig', a
 
   // Zwischenzähler ohne Stellenzahl: 9.700 → 150, vier Stellen angenommen, automatisch
   await expect(page.locator('.verbraucher')).toHaveText('Zwischenzähler Heizungsstrom');
+  await expect(page.locator('.lage-kasten')).toContainText('Treppenhaus 1. OG');
   await tippe(page, '150');
   await page.locator('#kamera-eingabe').setInputFiles(FOTO);
   await expect(page.getByText('Foto ist da')).toBeVisible();
   await page.getByRole('button', { name: 'Speichern' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'vier Stellen angenommen' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Objekt 900.01 ist vollständig.' })).toBeVisible();
+
+  // Danach geht es im nächsten Haus derselben WI weiter
+  await expect(page.getByRole('heading', { name: 'Wurde dieser Zähler getauscht?' })).toBeVisible();
+  await expect(page.locator('.lage-kasten')).toContainText('UVE 02 · Musterweg 3');
+
+  // Innerhalb der WI kein Hinweis, beim Verlassen schon
+  await page.getByRole('button', { name: '‹ Alle Zähler' }).click();
+  await expect(page.getByText('3 von 6 Zählern abgelesen')).toBeVisible();
+  await page.getByRole('button', { name: '‹ Start' }).click();
+  const hinweis = page.getByRole('alertdialog');
+  await expect(hinweis).toContainText('WI 900 ist noch nicht vollständig.');
+  await expect(hinweis).toContainText('3 von 6 Zählern fehlen');
+  await expect(hinweis).toContainText('Ganze Anlage, Musterweg 1-3, Heizzentrale');
+  await hinweis.getByRole('button', { name: 'Später' }).click();
+  const angefangen = page.locator('section', { has: page.getByRole('heading', { name: /Angefangen/ }) });
+  await expect(angefangen.locator('.objekt-knopf')).toContainText('3 von 6 Zählern abgelesen');
+});
+
+test('WI fertig: alle Zähler abgelesen oder kein Zugang', async ({ page }) => {
+  await einrichten(page);
+  await wiOeffnen(page, '901'); // gehört einem anderen Ableser, die Suche findet sie trotzdem
+  await zaehlerKnopf(page, 'Stromzähler PV').click();
+  await page.getByRole('button', { name: 'Kein Zugang' }).click();
+  await page.getByRole('button', { name: 'Raum verschlossen' }).click();
+  await expect(page.locator('.verbraucher')).toHaveText('E-Mobilität');
+  await page.getByRole('button', { name: 'Kein Zugang' }).click();
+  await page.getByRole('button', { name: 'Zähler zugestellt' }).click();
+  await expect(page.getByRole('heading', { name: 'WI 901 ist vollständig.' })).toBeVisible();
+  await expect(page.getByText('0 abgelesen, 2 ohne Zugang.')).toBeVisible();
 });
 
 test('Hinweis auf fehlende Zähler, Zählerwechsel, Übergabe, Daten bleiben erhalten', async ({ page }, info) => {
   await einrichten(page);
-  await page.getByLabel('WI, Objekt oder Adresse').fill('900.02');
-  const suche = page.locator('section', { has: page.getByRole('heading', { name: /Objekt suchen/ }) });
-  await suche.locator('.objekt-knopf', { hasText: '900.02' }).click();
+  await wiOeffnen(page, '900');
+  await zaehlerKnopf(page, '…0001').click();
 
   // Geplanter Wechsel: zuerst die Frage
   await expect(page.getByRole('heading', { name: 'Wurde dieser Zähler getauscht?' })).toBeVisible();
@@ -105,12 +161,17 @@ test('Hinweis auf fehlende Zähler, Zählerwechsel, Übergabe, Daten bleiben erh
   await expect(page.getByText('Zählerwechsel · Schritt 1 von 3')).toBeVisible();
   await expect(page.getByLabel('Nummer des alten Zählers')).toHaveValue('400001');
 
-  // Objekt verlassen, obwohl ein Zähler fehlt
+  // WI verlassen, obwohl Zähler fehlen
+  await page.getByRole('button', { name: '‹ Alle Zähler' }).click();
   await page.getByRole('button', { name: '‹ Start' }).click();
   const hinweis = page.getByRole('alertdialog');
-  await expect(hinweis).toContainText('Objekt 900.02 ist noch nicht vollständig.');
-  await expect(hinweis).toContainText('1 von 2 Zählern fehlt');
+  await expect(hinweis).toContainText('WI 900 ist noch nicht vollständig.');
+  await expect(hinweis).toContainText('5 von 6 Zählern fehlen');
   await hinweis.getByRole('button', { name: 'Jetzt ablesen' }).click();
+  // erster offener Zähler der WI: der Wärmezähler der ganzen Anlage
+  await expect(page.locator('.lage-kasten')).toContainText('Ganze Anlage · Musterweg 1-3, Heizzentrale');
+  await page.getByRole('button', { name: '‹ Alle Zähler' }).click();
+  await zaehlerKnopf(page, '…0002').click();
 
   // Wechsel: Endstand alt, neue Nummer (vorbelegt), Anfangsstand 124 (vorbelegt), aktueller Stand
   await expect(page.getByText('Zählerwechsel · Schritt 1 von 3')).toBeVisible();
@@ -125,11 +186,17 @@ test('Hinweis auf fehlende Zähler, Zählerwechsel, Übergabe, Daten bleiben erh
   await page.locator('#kamera-neu').setInputFiles(FOTO);
   await expect(page.getByText('Foto ist da')).toBeVisible();
   await page.getByRole('button', { name: 'Speichern' }).click();
-  // (5.600 − 5.480) + (900 − 124) = 896; erwartet anteilig etwa 817–875: kein Hinweis
-  await expect(page.getByRole('heading', { name: /ist vollständig/ })).toBeVisible();
+  // (5.600 − 5.480) + (900 − 124) = 896; erwartet anteilig etwa 817–875: kein Hinweis, weiter zum nächsten offenen Zähler
+  await expect(page.locator('.lage-kasten')).toContainText('Ganze Anlage');
+  await page.getByRole('button', { name: '‹ Alle Zähler' }).click();
+  await page.getByRole('button', { name: '‹ Start' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Später' }).click();
 
   // Daten bleiben nach dem Neuladen erhalten
   await page.reload();
+  // Beim Öffnen erinnert die App an die angefangene WI
+  await expect(page.getByRole('alertdialog')).toContainText('WI 900 ist noch nicht vollständig.');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Später' }).click();
   await expect(page.getByText('2 Ablesungen sind noch nicht ans Büro übergeben.')).toBeVisible();
 
   // Übergabe: die Excel-Datei und die Fotos als einzelne Dateien, keine ZIP

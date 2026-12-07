@@ -4,7 +4,9 @@ import type { Ablesung } from '../../kern/typen';
 import { deutsch, heute } from '../../kern/datum';
 import { rechenStand, stellenFuer } from '../../kern/verbrauch';
 import { auswerten } from '../../kern/auswerten';
-import { useApp, zaehlerVon } from '../kontext';
+import { useApp } from '../kontext';
+import { zaehlerDerEinheit } from '../../kern/einheiten';
+import { wiVon } from '../../kern/vollstaendigkeit';
 import { FotoKnoepfe, Standfeld, Zaehlerkopf, Ziffernblock, eingabeZahl, standText, useFrage } from '../bausteine';
 import { Haken } from '../symbole';
 import { Kopf, ohneVerlauf, plausiHinweis, weiterNachSpeichern } from './erfassung';
@@ -15,7 +17,7 @@ export function WechselSeite({ id, standNeu }: { id: string; standNeu?: string }
   const app = useApp();
   const fragen = useFrage();
   const z = app.zaehler.get(id)!;
-  const liste = zaehlerVon(z.referenz, app.zaehler);
+  const liste = zaehlerDerEinheit(wiVon(z.referenz), app.zaehler.values());
   const v = app.ablesungen.get(id);
   const w = v?.wechsel;
   const info = z.wechsel;
@@ -272,7 +274,7 @@ export function WechselSeite({ id, standNeu }: { id: string; standNeu?: string }
             Zurück zu Schritt {schritt - 1}
           </button>
         ) : (
-          <button type="button" class="knopf neben" onClick={() => (erfolgt && !v ? app.geheZu({ art: 'objekt', ref: z.referenz }) : app.geheZu({ art: 'zaehler', id }, true))}>
+          <button type="button" class="knopf neben" onClick={() => (erfolgt && !v ? app.geheZu({ art: 'einheit', wi: wiVon(z.referenz) }) : app.geheZu({ art: 'zaehler', id }, true))}>
             {erfolgt && !v ? 'Anderer Zähler' : 'Abbrechen, kein Wechsel'}
           </button>
         )}
