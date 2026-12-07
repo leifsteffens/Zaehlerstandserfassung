@@ -1,7 +1,6 @@
 // Oberflächentest mit erfundenen Daten (testdaten/beispielpaket.json).
 import { expect, test, type Download, type Page } from '@playwright/test';
 import ExcelJS from 'exceljs';
-import { unzipSync } from 'fflate';
 import fs from 'node:fs';
 
 const PAKET = 'testdaten/beispielpaket.json';
@@ -10,6 +9,38 @@ const FOTO = 'testdaten/zaehlerfoto.jpg';
 async function tippe(page: Page, ziffern: string) {
   const block = page.getByRole('group', { name: 'Ziffernblock' });
   for (const c of ziffern) await block.getByRole('button', { name: c, exact: true }).click();
+}
+
+/** Lädt alle Dateien, die ein Klick auslöst (ohne Teilen-Menü lädt die App jede Datei einzeln herunter). */
+async function dateienSichern(page: Page, anzahl: number, klick: () => Promise<void>): Promise<Download[]> {
+  const downloads: Download[] = [];
+  const mitschreiben = (d: Download) => downloads.push(d);
+  page.on('download', mitschreiben);
+  await klick();
+  await expect.poll(() => downloads.length).toBe(anzahl);
+  await page.waitForTimeout(800); // keine weiteren Dateien
+  page.off('download', mitschreiben);
+  expect(downloads).toHaveLength(anzahl);
+  return downloads;
+}
+
+/** Ersten Zähler von 900.01 mit Foto ablesen und zurück zum Start. */
+async function einenZaehlerAblesen(page: Page) {
+  await page.getByLabel('WI, Objekt oder Adresse').fill('900.01');
+  const suche = page.locator('section', { has: page.getByRole('heading', { name: /Objekt suchen/ }) });
+  await suche.locator('.objekt-knopf', { hasText: '900.01' }).click();
+  await expect(page.locator('.verbraucher')).toHaveText('Allgemeinstrom');
+  await tippe(page, '47640');
+  await page.locator('#kamera-eingabe').setInputFiles(FOTO);
+  await expect(page.getByText('Foto ist da')).toBeVisible();
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  // je nach Datum des Testlaufs kann ein Hinweis zur Abweichung kommen
+  const stimmt = page.getByRole('alertdialog').getByRole('button', { name: 'Stimmt so' });
+  await stimmt.waitFor({ timeout: 1500 }).then(() => stimmt.click(), () => undefined);
+  await expect(page.locator('.verbraucher')).toHaveText('Wasser');
+  await page.getByRole('button', { name: '‹ Start' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Später' }).click();
+  await expect(page.getByRole('heading', { name: 'Zählerablesung' })).toBeVisible();
 }
 
 async function einrichten(page: Page) {
@@ -101,17 +132,15 @@ test('Hinweis auf fehlende Zähler, Zählerwechsel, Übergabe, Daten bleiben erh
   await page.reload();
   await expect(page.getByText('2 Ablesungen sind noch nicht ans Büro übergeben.')).toBeVisible();
 
-  // Übergabe: Excel und Foto-ZIP als zwei Dateien
+  // Übergabe: die Excel-Datei und die Fotos als einzelne Dateien, keine ZIP
   await page.getByRole('button', { name: 'Ans Büro übergeben' }).click();
+  await expect(page.getByLabel('Auch die Fotos mitgeben, die schon übergeben wurden')).toHaveCount(0);
   await page.getByRole('button', { name: 'Dateien erstellen' }).click();
-  const downloads: Download[] = [];
-  page.on('download', (d) => downloads.push(d));
-  await page.getByRole('button', { name: 'Dateien sichern' }).click();
-  await expect.poll(() => downloads.length).toBe(2);
-  const excel = downloads.find((d) => d.suggestedFilename().endsWith('.xlsx'))!;
-  const zip = downloads.find((d) => d.suggestedFilename().endsWith('.zip'))!;
+  await expect(page.getByText(/Excel-Datei und 2 Fotos \([\d,]+ MB\)/)).toBeVisible();
+  const erste = await dateienSichern(page, 3, () => page.getByRole('button', { name: 'Dateien sichern' }).click());
+  expect(erste.filter((d) => d.suggestedFilename().endsWith('.zip'))).toHaveLength(0);
+  const excel = erste.find((d) => d.suggestedFilename().endsWith('.xlsx'))!;
   expect(excel.suggestedFilename()).toMatch(/^Zaehlerablesung_TST_/);
-  expect(zip.suggestedFilename()).toMatch(/^Fotos_TST_/);
 
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.readFile(await excel.path());
@@ -128,13 +157,76 @@ test('Hinweis auf fehlende Zähler, Zählerwechsel, Übergabe, Daten bleiben erh
   expect(ws.getRow(3).getCell(10).value).toBe('0012 345/6'); // Zählernummer als Text
   expect(ws.getRow(2).getCell(19).value).toBe('offen');
 
-  const inhalt = unzipSync(new Uint8Array(fs.readFileSync(await zip.path())));
-  const namen = Object.keys(inhalt).filter((n) => n.endsWith('.jpg')).sort();
-  expect(namen).toHaveLength(2);
+  const fotos = erste.filter((d) => d.suggestedFilename().endsWith('.jpg'));
+  const namen = fotos.map((d) => d.suggestedFilename()).sort();
   expect(namen[0]).toMatch(/^900\.02_400001_ohne-MaLo_2026-03-03\.jpg$/);
   expect(namen[1]).toMatch(/^900\.02_8PIP0000000002_ohne-MaLo_\d{4}-\d{2}-\d{2}\.jpg$/);
-  for (const n of namen) expect(inhalt[n].length).toBeLessThan(250 * 1024);
-
-  await expect(page.getByText(/Alle Ablesungen sind ans Büro übergeben|Dateien sichern|Noch einmal sichern/).first()).toBeVisible();
+  expect(ws.getRow(6).getCell(34).value).toBe(namen[0]);
+  expect(ws.getRow(6).getCell(35).value).toBe(namen[1]);
+  for (const d of fotos) {
+    const daten = fs.readFileSync(await d.path());
+    expect(daten.length).toBeLessThan(250 * 1024);
+    expect([daten[0], daten[1]]).toEqual([0xff, 0xd8]); // echtes JPG
+  }
+  await expect(page.getByRole('button', { name: 'Noch einmal sichern' })).toBeVisible();
   await page.screenshot({ path: `test-results/uebergabe-${info.project.name}.png`, fullPage: true });
+
+  // Zweite Übergabe: Excel-Datei wieder vollständig, aber nur das neue Foto
+  await page.getByRole('button', { name: '‹ Start' }).click();
+  await expect(page.getByText('Alle Ablesungen sind ans Büro übergeben.')).toBeVisible();
+  await einenZaehlerAblesen(page);
+  await expect(page.getByText('1 Ablesung ist noch nicht ans Büro übergeben.')).toBeVisible();
+  await page.getByRole('button', { name: 'Ans Büro übergeben' }).click();
+  await expect(page.getByLabel('Auch die Fotos mitgeben, die schon übergeben wurden')).not.toBeChecked();
+  await page.getByRole('button', { name: 'Dateien erstellen' }).click();
+  await expect(page.getByText(/Excel-Datei und 1 Foto \(/)).toBeVisible();
+  const zweite = await dateienSichern(page, 2, () => page.getByRole('button', { name: 'Dateien sichern' }).click());
+  const neuesFoto = zweite.find((d) => d.suggestedFilename().endsWith('.jpg'))!;
+  expect(neuesFoto.suggestedFilename()).toMatch(/^900\.01_1ESY1160123456_51234567890_/);
+  const wb2 = new ExcelJS.Workbook();
+  await wb2.xlsx.readFile(await zweite.find((d) => d.suggestedFilename().endsWith('.xlsx'))!.path());
+  expect(wb2.worksheets[0].getRow(6).getCell(34).value).toBe(namen[0]); // gleicher Name wie beim ersten Mal
+  expect(wb2.worksheets[0].getRow(6).getCell(15).value).toBe(900);
+
+  // Alle Fotos noch einmal: über „Noch einmal übergeben“
+  await page.getByRole('button', { name: '‹ Start' }).click();
+  await page.getByRole('button', { name: 'Noch einmal übergeben' }).click();
+  await expect(page.getByLabel('Auch die Fotos mitgeben, die schon übergeben wurden')).toBeChecked();
+  await page.getByRole('button', { name: 'Dateien erstellen' }).click();
+  await expect(page.getByText(/Excel-Datei und 3 Fotos/)).toBeVisible();
+  await page.getByRole('button', { name: '‹ Start' }).click();
+  await expect(page.getByText('Alle Ablesungen sind ans Büro übergeben.')).toBeVisible();
+});
+
+test('Teilen-Menü nimmt nicht alle Dateien auf einmal: in Teilen sichern', async ({ page }) => {
+  // Teilen-Menü wie auf dem iPhone, das beim ersten Mal ablehnt
+  await page.addInitScript(() => {
+    const w = window as unknown as { geteilt: string[][] };
+    w.geteilt = [];
+    let erstesMal = true;
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true });
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: async ({ files }: { files: File[] }) => {
+        if (erstesMal) {
+          erstesMal = false;
+          throw new DOMException('zu viele Dateien', 'NotAllowedError');
+        }
+        w.geteilt.push(files.map((f) => f.name));
+      },
+    });
+  });
+  await einrichten(page);
+  await einenZaehlerAblesen(page);
+  await page.getByRole('button', { name: 'Ans Büro übergeben' }).click();
+  await page.getByRole('button', { name: 'Dateien erstellen' }).click();
+  await page.getByRole('button', { name: 'Dateien sichern' }).click();
+  await expect(page.getByText('So viele Dateien gehen nicht auf einmal.')).toBeVisible();
+  await page.getByRole('button', { name: 'Teil 1 von 1 sichern (2 Dateien)' }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { geteilt: string[][] }).geteilt.length)).toBe(1);
+  const geteilt = await page.evaluate(() => (window as unknown as { geteilt: string[][] }).geteilt[0]);
+  expect(geteilt[0]).toMatch(/^Zaehlerablesung_TST_.*\.xlsx$/);
+  expect(geteilt[1]).toMatch(/^900\.01_1ESY1160123456_51234567890_.*\.jpg$/);
+  await page.getByRole('button', { name: '‹ Start' }).click();
+  await expect(page.getByText('Alle Ablesungen sind ans Büro übergeben.')).toBeVisible();
 });

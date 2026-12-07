@@ -148,10 +148,16 @@ export function Start() {
             ? 'Alle Ablesungen sind ans Büro übergeben.'
             : `${nichtUebergeben} ${nichtUebergeben === 1 ? 'Ablesung ist' : 'Ablesungen sind'} noch nicht ans Büro übergeben.`}
         </p>
-        {nichtUebergeben > 0 && (
+        {nichtUebergeben > 0 ? (
           <button type="button" class="knopf neben" onClick={() => app.geheZu({ art: 'uebergabe' })}>
             <Senden /> Ans Büro übergeben
           </button>
+        ) : (
+          app.ablesungen.size > 0 && (
+            <button type="button" class="knopf-symbol mit-text" onClick={() => app.geheZu({ art: 'uebergabe' })}>
+              Noch einmal übergeben
+            </button>
+          )
         )}
       </section>
 

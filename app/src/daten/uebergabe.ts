@@ -1,5 +1,4 @@
-// „Ans Büro übergeben“: ZIP mit Ablesungen (JSON und Excel) und Fotos.
-import { zipSync, strToU8 } from 'fflate';
+// „Ans Büro übergeben“: eine Excel-Datei im Aufbau der Masterliste und die Fotos als einzelne JPG-Dateien.
 import type { Ablesepaket, Ablesung, Zaehler } from '../kern/typen';
 import { fotoName } from '../kern/namen';
 import { ladeFoto, type Einstellungen } from './speicher';
@@ -182,62 +181,74 @@ async function excelErstellen(paket: Ablesepaket, e: Einstellungen, ablesungen: 
 
 export interface Uebergabe {
   excel: File;
-  fotos: File;
-  anzahlFotos: number;
+  fotos: File[];
+  /** Größe aller Dateien zusammen in Byte */
+  groesse: number;
 }
 
-export async function uebergabeErstellen(paket: Ablesepaket, e: Einstellungen, ablesungen: Ablesung[]): Promise<Uebergabe> {
+/** Ablesungen, die seit der letzten Übergabe neu sind oder geändert wurden. */
+export const istNeu = (a: Ablesung) => !a.uebergeben || a.uebergeben < a.geaendert;
+
+/**
+ * Erstellt die Dateien für das Büro. Die Excel-Datei enthält immer alle Ablesungen dieses Geräts.
+ * Fotos kommen nur von den neuen Ablesungen mit, mit `alleFotos` von allen.
+ */
+export async function uebergabeErstellen(
+  paket: Ablesepaket,
+  e: Einstellungen,
+  ablesungen: Ablesung[],
+  alleFotos = false,
+): Promise<Uebergabe> {
   const zNachId = new Map(paket.zaehler.map((z) => [z.id, z]));
-  const dateien: Record<string, Uint8Array | [Uint8Array, { level: 0 }]> = {};
+  const fotos: File[] = [];
   const vergeben = new Set<string>();
   const namen = new Map<string, string[]>();
-  for (const a of ablesungen) {
+  // Feste Reihenfolge, damit ein Foto bei jeder Übergabe denselben Namen bekommt
+  const sortiert = [...ablesungen].sort((a, b) => (a.erstellt < b.erstellt ? -1 : a.erstellt > b.erstellt ? 1 : a.id < b.id ? -1 : 1));
+  for (const a of sortiert) {
     const soll = fotoNamen(a, zNachId.get(a.zaehlerId));
+    const mitgeben = alleFotos || istNeu(a);
     const liste: string[] = [];
     for (let i = 0; i < a.fotos.length; i++) {
-      const foto = await ladeFoto(a.fotos[i]);
-      if (!foto) continue;
+      if (!a.fotos[i]) continue;
+      const foto = mitgeben ? await ladeFoto(a.fotos[i]) : undefined;
+      if (mitgeben && !foto) continue;
       const basis = soll[i] ?? soll[soll.length - 1];
       let name = basis;
       for (let k = 2; vergeben.has(name); k++) name = basis.replace(/\.jpg$/, `_${k}.jpg`);
       vergeben.add(name);
       liste.push(name);
-      dateien[name] = [new Uint8Array(await foto.blob.arrayBuffer()), { level: 0 }];
+      if (foto) fotos.push(new File([foto.blob], name, { type: 'image/jpeg' }));
     }
     namen.set(a.id, liste);
   }
-  // Maschinenlesbare Fassung für das spätere Zusammenführen im Büro
-  const daten = {
-    format: 'zaehlerablesungen',
-    version: 1,
-    erstellt: new Date().toISOString(),
-    stichtag: paket.stichtag,
-    paketErstellt: paket.erstellt,
-    geraet: e.geraet,
-    ableser: e.ableser,
-    ablesungen: ablesungen.map((a) => ({ ...a, fotoDateien: namen.get(a.id) ?? [] })),
-  };
-  dateien['daten/ablesungen.json'] = strToU8(JSON.stringify(daten, null, 1));
   const stempel = `${e.ableser ?? 'ohne-Name'}_${zeitstempel()}`;
-  const excel = await excelErstellen(paket, e, ablesungen, namen);
-  return {
-    excel: new File([excel as Uint8Array<ArrayBuffer>], `Zaehlerablesung_${stempel}.xlsx`, {
-      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    }),
-    fotos: new File([zipSync(dateien, { level: 6 }) as Uint8Array<ArrayBuffer>], `Fotos_${stempel}.zip`, { type: 'application/zip' }),
-    anzahlFotos: vergeben.size,
-  };
+  const daten = await excelErstellen(paket, e, ablesungen, namen);
+  const excel = new File([daten as Uint8Array<ArrayBuffer>], `Zaehlerablesung_${stempel}.xlsx`, {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  return { excel, fotos, groesse: fotos.reduce((s, f) => s + f.size, excel.size) };
 }
 
-/** Teilen-Menü öffnen, sonst herunterladen. Liefert, wie die Dateien übergeben wurden. */
-export async function dateienWeitergeben(dateien: File[]): Promise<'geteilt' | 'heruntergeladen' | 'abgebrochen'> {
+/** Dateien in Pakete zu höchstens `anzahl` Dateien teilen. */
+export function inTeile<T>(liste: T[], anzahl: number): T[][] {
+  const teile: T[][] = [];
+  for (let i = 0; i < liste.length; i += anzahl) teile.push(liste.slice(i, i + anzahl));
+  return teile;
+}
+
+/**
+ * Teilen-Menü öffnen, ohne Teilen-Menü (Computer) herunterladen.
+ * 'fehler': Das Teilen-Menü hat die Dateien nicht angenommen, z. B. weil es zu viele auf einmal sind.
+ */
+export async function dateienWeitergeben(dateien: File[]): Promise<'geteilt' | 'heruntergeladen' | 'abgebrochen' | 'fehler'> {
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
   if (nav.canShare && nav.share && nav.canShare({ files: dateien })) {
     try {
       await nav.share({ files: dateien });
       return 'geteilt';
     } catch (err) {
-      if ((err as DOMException).name === 'AbortError') return 'abgebrochen';
+      return (err as DOMException).name === 'AbortError' ? 'abgebrochen' : 'fehler';
     }
   }
   for (const datei of dateien) {

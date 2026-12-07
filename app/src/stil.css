@@ -285,6 +285,21 @@ textarea:focus-visible {
   font-size: 0.85em;
   color: var(--grau);
 }
+.ankreuzen {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  min-height: 64px;
+  margin: 8px 0 12px;
+  cursor: pointer;
+}
+.ankreuzen input {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  accent-color: var(--blau);
+  margin: 0;
+}
 
 /* ---------- Objekte ---------- */
 .objektliste {
