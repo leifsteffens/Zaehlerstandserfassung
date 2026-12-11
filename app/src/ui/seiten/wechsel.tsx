@@ -7,7 +7,7 @@ import { auswerten } from '../../kern/auswerten';
 import { useApp } from '../kontext';
 import { zaehlerDerEinheit } from '../../kern/einheiten';
 import { wiVon } from '../../kern/vollstaendigkeit';
-import { FotoKnoepfe, Standfeld, Zaehlerkopf, Ziffernblock, eingabeZahl, standText, useFrage } from '../bausteine';
+import { FotoKnoepfe, Standfeld, Zaehlerkopf, Ziffernblock, eingabeZahl, standText, useFrage, kommaHinweis } from '../bausteine';
 import { Haken } from '../symbole';
 import { Kopf, ohneVerlauf, plausiHinweis, weiterNachSpeichern } from './erfassung';
 
@@ -185,7 +185,7 @@ export function WechselSeite({ id, standNeu }: { id: string; standNeu?: string }
             ) : (
               <>
                 <Standfeld titel="Endstand des alten Zählers" wert={endstand} aktiv />
-                <Ziffernblock wert={endstand} setze={(x) => (setFehler(''), setEndstand(x))} komma={z.nachkomma} />
+                <Ziffernblock wert={endstand} setze={(x) => (setFehler(''), setEndstand(x))} />
               </>
             )}
             <button type="button" class="knopf neben" onClick={() => setEndstandFehlt(!endstandFehlt)} aria-pressed={endstandFehlt}>
@@ -220,7 +220,7 @@ export function WechselSeite({ id, standNeu }: { id: string; standNeu?: string }
           </div>
           <div class="spalte-eingabe">
             <Standfeld titel="Anfangsstand des neuen Zählers" wert={anfang} aktiv />
-            <Ziffernblock wert={anfang} setze={(x) => (setFehler(''), setAnfang(x))} komma={z.nachkomma} />
+            <Ziffernblock wert={anfang} setze={(x) => (setFehler(''), setAnfang(x))} />
           </div>
         </div>
       )}
@@ -237,8 +237,8 @@ export function WechselSeite({ id, standNeu }: { id: string; standNeu?: string }
           </div>
           <div class="spalte-eingabe">
             <Standfeld titel="Aktueller Stand des neuen Zählers" wert={stand} aktiv />
-            <p class="eingabe-hinweis">{z.nachkomma ? 'Bitte mit Nachkommastellen ablesen.' : 'Nur die Ziffern vor dem Komma.'}</p>
-            <Ziffernblock wert={stand} setze={(x) => (setFehler(''), setStand(x))} komma={z.nachkomma} />
+            <p class="eingabe-hinweis">{kommaHinweis(z.nachkomma)}</p>
+            <Ziffernblock wert={stand} setze={(x) => (setFehler(''), setStand(x))} />
             <label class="feld">
               <span>Ablesedatum</span>
               <input type="date" value={datum} max={heute()} onInput={(e) => setDatum((e.target as HTMLInputElement).value || heute())} />

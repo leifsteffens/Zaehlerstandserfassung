@@ -10,7 +10,10 @@ const PRUEFTEXT: Record<string, string> = {
   'vorjahr null': 'Vorjahr 0',
 };
 
-/** Dateinamen der Fotos einer Ablesung: [Foto] oder [Foto alter Zähler, Foto neuer Zähler]. */
+/**
+ * Dateinamen der Fotos einer Ablesung, je Platz: [Foto], [Foto alter Zähler, Foto neuer Zähler]
+ * oder bei zwei Zählwerken [Foto 1.8.0, Foto 2.8.0].
+ */
 export function fotoNamen(a: Ablesung, z: Zaehler | undefined): string[] {
   const basis = { referenz: a.referenz, datum: a.datum, marktlokation: z?.marktlokation, zeile: z?.zeile };
   if (a.neuerZaehler) {
@@ -22,7 +25,19 @@ export function fotoNamen(a: Ablesung, z: Zaehler | undefined): string[] {
       fotoName({ ...basis, zaehlernummer: a.wechsel.neueNummer || null }),
     ];
   }
+  const zw = z?.zaehlwerke ?? [''];
+  if (zw.length > 1 && a.status === 'abgelesen') {
+    return zw.map((w) => fotoName({ ...basis, zaehlernummer: z?.zaehlernummer ?? null, zaehlwerk: w }));
+  }
   return [fotoName({ ...basis, zaehlernummer: z?.zaehlernummer ?? null })];
+}
+
+/** Wie viele Fotos eine Ablesung haben soll. */
+export function fotoPlaetze(a: Ablesung, z: Zaehler | undefined): number {
+  if (a.status !== 'abgelesen') return 0;
+  if (a.wechsel) return 2;
+  if (!a.neuerZaehler && (z?.zaehlwerke.length ?? 1) > 1) return z!.zaehlwerke.length;
+  return 1;
 }
 
 function zeitstempel(): string {
@@ -63,7 +78,7 @@ function alsDatum(d: string | undefined): Date | null {
  * Ergebnis-Excel im Aufbau der Masterdatei: gleiche Spalten, gleiche Reihenfolge,
  * jeder Zähler in derselben Zeile wie in der Masterdatei. Dahinter die neuen Spalten.
  */
-async function excelErstellen(paket: Ablesepaket, e: Einstellungen, ablesungen: Ablesung[], namen: Map<string, string[]>): Promise<Uint8Array> {
+async function excelErstellen(paket: Ablesepaket, e: Einstellungen, ablesungen: Ablesung[], namen: Map<string, (string | null)[]>): Promise<Uint8Array> {
   const ExcelJS = (await import('exceljs')).default;
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Tabelle1');
@@ -79,7 +94,7 @@ async function excelErstellen(paket: Ablesepaket, e: Einstellungen, ablesungen: 
   const textSpalten = [1, 2, 10, 11, 12, n + 1, n + 11, n + 14];
   const datumSpalten = [16, n + 3, n + 13, n + 16];
 
-  function neueWerte(a: Ablesung | undefined, einheit: string, fotosAnzahl: number): unknown[] {
+  function neueWerte(a: Ablesung | undefined, einheit: string, plaetze: number): unknown[] {
     if (!a) return [null, 'offen', stichtag, ...Array(NEUE_SPALTEN.length - 3).fill(null)];
     const f = namen.get(a.id) ?? [];
     const p = a.pruefung;
@@ -105,8 +120,8 @@ async function excelErstellen(paket: Ablesepaket, e: Einstellungen, ablesungen: 
       a.wechsel?.neueNummer ?? '',
       a.wechsel?.anfangNeu ?? null,
       alsDatum(a.wechsel?.einbaudatum),
-      a.status === 'abgelesen' ? (f[0] ?? 'Foto fehlt') : (f[0] ?? ''),
-      a.wechsel ? (f[1] ?? (fotosAnzahl < 2 ? 'Foto fehlt' : '')) : '',
+      f[0] ?? (plaetze >= 1 ? 'Foto fehlt' : ''),
+      f[1] ?? (plaetze >= 2 ? 'Foto fehlt' : ''),
       a.bemerkung ?? '',
       `${a.ableser} (Gerät ${a.geraet})`,
     ];
@@ -146,7 +161,7 @@ async function excelErstellen(paket: Ablesepaket, e: Einstellungen, ablesungen: 
       z.notiz ?? '',
     ];
     while (werte.length < n) werte.push(null);
-    const neu = neueWerte(a, z.einheit, a?.fotos.length ?? 0);
+    const neu = neueWerte(a, z.einheit, a ? fotoPlaetze(a, z) : 0);
     neu[0] = z.referenz;
     // gleiche Zeilennummer wie in der Masterdatei
     const row = ws.getRow(z.zeile);
@@ -165,7 +180,7 @@ async function excelErstellen(paket: Ablesepaket, e: Einstellungen, ablesungen: 
       alsDatum(a.datum), a.bemerkung ?? '',
     ];
     while (werte.length < n) werte.push(null);
-    const neu = neueWerte(a, '', a.fotos.length);
+    const neu = neueWerte(a, '', fotoPlaetze(a, undefined));
     neu[0] = a.referenz;
     const row = ws.getRow(naechste++);
     row.values = [...werte.slice(0, n), ...neu] as never;
@@ -202,14 +217,16 @@ export async function uebergabeErstellen(
   const zNachId = new Map(paket.zaehler.map((z) => [z.id, z]));
   const fotos: File[] = [];
   const vergeben = new Set<string>();
-  const namen = new Map<string, string[]>();
+  /** Dateinamen je Ablesung, je Platz (null = kein Foto auf diesem Platz) */
+  const namen = new Map<string, (string | null)[]>();
   // Feste Reihenfolge, damit ein Foto bei jeder Übergabe denselben Namen bekommt
   const sortiert = [...ablesungen].sort((a, b) => (a.erstellt < b.erstellt ? -1 : a.erstellt > b.erstellt ? 1 : a.id < b.id ? -1 : 1));
   for (const a of sortiert) {
     const soll = fotoNamen(a, zNachId.get(a.zaehlerId));
     const mitgeben = alleFotos || istNeu(a);
-    const liste: string[] = [];
+    const liste: (string | null)[] = [];
     for (let i = 0; i < a.fotos.length; i++) {
+      liste[i] = null;
       if (!a.fotos[i]) continue;
       const foto = mitgeben ? await ladeFoto(a.fotos[i]) : undefined;
       if (mitgeben && !foto) continue;
@@ -217,7 +234,7 @@ export async function uebergabeErstellen(
       let name = basis;
       for (let k = 2; vergeben.has(name); k++) name = basis.replace(/\.jpg$/, `_${k}.jpg`);
       vergeben.add(name);
-      liste.push(name);
+      liste[i] = name;
       if (foto) fotos.push(new File([foto.blob], name, { type: 'image/jpeg' }));
     }
     namen.set(a.id, liste);

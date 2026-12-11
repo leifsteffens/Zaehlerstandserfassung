@@ -8,7 +8,7 @@ const FOTO = 'testdaten/zaehlerfoto.jpg';
 
 async function tippe(page: Page, ziffern: string) {
   const block = page.getByRole('group', { name: 'Ziffernblock' });
-  for (const c of ziffern) await block.getByRole('button', { name: c, exact: true }).click();
+  for (const c of ziffern) await block.getByRole('button', { name: c === ',' ? 'Komma' : c, exact: true }).click();
 }
 
 /** Lädt alle Dateien, die ein Klick auslöst (ohne Teilen-Menü lädt die App jede Datei einzeln herunter). */
@@ -296,4 +296,134 @@ test('Teilen-Menü nimmt nicht alle Dateien auf einmal: in Teilen sichern', asyn
   expect(geteilt[1]).toMatch(/^900\.01_1ESY1160123456_51234567890_.*\.jpg$/);
   await page.getByRole('button', { name: '‹ Start' }).click();
   await expect(page.getByText('Alle Ablesungen sind ans Büro übergeben.')).toBeVisible();
+});
+
+test('Zwei Zählwerke: zwei Fotos mit Zählwerk im Dateinamen, Nachkommastellen', async ({ page }) => {
+  await einrichten(page);
+  await wiOeffnen(page, '901');
+  await zaehlerKnopf(page, 'Stromzähler PV').click();
+  await expect(page.getByText('Foto 1.8.0 (Bezug)')).toBeVisible();
+  await expect(page.getByText('Foto 2.8.0 (Einspeisung)')).toBeVisible();
+
+  // Nachkommastellen bei jedem Zähler, höchstens drei
+  await tippe(page, '978,5');
+  await page.getByRole('button', { name: /Neuer Stand 2\.8\.0/ }).click();
+  await tippe(page, '2006,2555');
+  await expect(page.locator('.standfeld-wert').nth(0)).toHaveText('978,5');
+  await expect(page.locator('.standfeld-wert').nth(1)).toHaveText('2006,255');
+  await page.getByRole('button', { name: 'Letzte Ziffer löschen' }).click();
+  await page.getByRole('button', { name: 'Letzte Ziffer löschen' }).click();
+  await expect(page.locator('.standfeld-wert').nth(1)).toHaveText('2006,2');
+  await tippe(page, '5');
+
+  // Foto für 1.8.0, dann fragt die App beim Speichern nach dem Foto für 2.8.0
+  await page.locator('#kamera-eingabe').setInputFiles(FOTO);
+  await expect(page.getByText('Foto ist da')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  const frage = page.getByRole('alertdialog');
+  await expect(frage).toContainText('Bitte machen Sie ein Foto von 2.8.0 (Einspeisung).');
+  const auswahl = page.waitForEvent('filechooser');
+  await frage.getByText('Foto aufnehmen').click();
+  await (await auswahl).setFiles(FOTO);
+  await expect(page.getByText('Foto ist da')).toHaveCount(2);
+  await page.screenshot({ path: `test-results/zwei-zaehlwerke-${test.info().project.name}.png`, fullPage: true });
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  const stimmt = page.getByRole('alertdialog').getByRole('button', { name: 'Stimmt so' });
+  await stimmt.waitFor({ timeout: 1500 }).then(() => stimmt.click(), () => undefined);
+  await expect(page.locator('.verbraucher')).toHaveText('E-Mobilität');
+
+  // Übergabe: zwei Fotos, im Namen steht das Zählwerk
+  await page.getByRole('button', { name: '‹ Alle Zähler' }).click();
+  await page.getByRole('button', { name: '‹ Start' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Später' }).click();
+  await page.getByRole('button', { name: 'Ans Büro übergeben' }).click();
+  await page.getByRole('button', { name: 'Dateien erstellen' }).click();
+  const dateien = await dateienSichern(page, 3, () => page.getByRole('button', { name: 'Dateien sichern' }).click());
+  const namen = dateien.map((d) => d.suggestedFilename()).filter((n) => n.endsWith('.jpg')).sort();
+  expect(namen[0]).toMatch(/^901\.01_1LGZ0000000004_50000000001_1\.8\.0_\d{4}-\d{2}-\d{2}\.jpg$/);
+  expect(namen[1]).toMatch(/^901\.01_1LGZ0000000004_50000000001_2\.8\.0_\d{4}-\d{2}-\d{2}\.jpg$/);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.readFile(await dateien.find((d) => d.suggestedFilename().endsWith('.xlsx'))!.path());
+  const zeile = wb.worksheets[0].getRow(8);
+  expect(zeile.getCell(15).value).toBe('978,5\n-------\n2006,25');
+  expect(zeile.getCell(34).value).toBe(namen[0]);
+  expect(zeile.getCell(35).value).toBe(namen[1]);
+});
+
+/** Kamera mit Licht vortäuschen (im Testbrowser gibt es keine). */
+async function kameraVortaeuschen(page: Page, mitLicht: boolean) {
+  await page.addInitScript((geht: boolean) => {
+    const w = window as unknown as { licht: { aufrufe: number; torch: boolean[]; gestoppt: number } };
+    w.licht = { aufrufe: 0, torch: [], gestoppt: 0 };
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: async () => {
+          w.licht.aufrufe++;
+          const leinwand = document.createElement('canvas');
+          leinwand.width = 2;
+          leinwand.height = 2;
+          leinwand.getContext('2d');
+          const stream = leinwand.captureStream();
+          const t = stream.getVideoTracks()[0] as MediaStreamTrack & Record<string, unknown>;
+          t.getCapabilities = () => (geht ? { torch: true } : {});
+          t.applyConstraints = async (c: { advanced: { torch: boolean }[] }) => {
+            w.licht.torch.push(c.advanced[0].torch);
+          };
+          const stop = t.stop.bind(t);
+          t.stop = () => {
+            w.licht.gestoppt++;
+            stop();
+          };
+          return stream;
+        },
+      },
+    });
+  }, mitLicht);
+}
+
+const lichtStand = (page: Page) => page.evaluate(() => (window as unknown as { licht: { aufrufe: number; torch: boolean[]; gestoppt: number } }).licht);
+
+test('Taschenlampe: Licht an beim Zähler, aus beim Verlassen', async ({ page }) => {
+  await kameraVortaeuschen(page, true);
+  await einrichten(page);
+  await wiOeffnen(page, '900');
+  await zaehlerKnopf(page, 'Allgemeinstrom').click();
+  const licht = page.getByRole('button', { name: 'Licht', exact: true });
+  await expect(licht).toHaveAttribute('aria-pressed', 'false');
+  await licht.click();
+  const aus = page.getByRole('button', { name: 'Licht aus' });
+  await expect(aus).toHaveAttribute('aria-pressed', 'true');
+  expect((await lichtStand(page)).torch).toEqual([true]);
+  await page.screenshot({ path: `test-results/licht-an-${test.info().project.name}.png` });
+
+  // bleibt an beim nächsten Zähler der WI
+  await page.getByRole('button', { name: '‹ Alle Zähler' }).click();
+  await zaehlerKnopf(page, 'Hausanschlussraum').click();
+  await expect(page.getByRole('button', { name: 'Licht aus' })).toBeVisible();
+
+  // zurück zum Start: Licht aus
+  await page.getByRole('button', { name: '‹ Alle Zähler' }).click();
+  await page.getByRole('button', { name: '‹ Start' }).click();
+  await expect.poll(async () => (await lichtStand(page)).gestoppt).toBe(1);
+  await wiOeffnen(page, '900');
+  await zaehlerKnopf(page, 'Allgemeinstrom').click();
+  await expect(page.getByRole('button', { name: 'Licht', exact: true })).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('Taschenlampe: kurze Anleitung, wenn das Gerät es nicht erlaubt', async ({ page }) => {
+  await kameraVortaeuschen(page, false);
+  await einrichten(page);
+  await wiOeffnen(page, '900');
+  await zaehlerKnopf(page, 'Allgemeinstrom').click();
+  const licht = page.getByRole('button', { name: 'Licht', exact: true });
+  await licht.click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toContainText('Bitte schalten Sie die Taschenlampe am Gerät ein.');
+  await expect(dialog).toContainText('Wischen Sie von der oberen rechten Ecke nach unten');
+  await dialog.getByRole('button', { name: 'Verstanden' }).click();
+  // beim zweiten Mal nicht noch einmal nach der Kamera fragen
+  await licht.click();
+  await expect(page.getByRole('alertdialog')).toContainText('Bitte schalten Sie die Taschenlampe am Gerät ein.');
+  expect((await lichtStand(page)).aufrufe).toBe(1);
 });

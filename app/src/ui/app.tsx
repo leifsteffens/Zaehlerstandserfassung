@@ -13,6 +13,7 @@ import {
   type Einstellungen,
 } from '../daten/speicher';
 import { fotoVerkleinern } from '../daten/foto';
+import { lichtAus, lichtIstAn } from '../daten/licht';
 import { einheitHinweis, einheitstand, wiVon, zustand } from '../kern/vollstaendigkeit';
 import { einheitenAus, uveText, zaehlerDerEinheit } from '../kern/einheiten';
 import { AppKontext, type AppDaten, type Ansicht } from './kontext';
@@ -82,7 +83,17 @@ export function App() {
   useEffect(() => {
     window.scrollTo(0, 0);
     document.querySelector<HTMLElement>('main h1')?.focus();
+    // Taschenlampe nur beim Ablesen (Zähler und Zählerliste der WI), sonst ausschalten
+    const beimAblesen = ['zaehler', 'wechsel', 'keinZugang', 'einheit', 'neu'].includes(ansicht.art);
+    if (!beimAblesen && lichtIstAn()) lichtAus();
   }, [ansicht]);
+
+  // App im Hintergrund: Licht aus
+  useEffect(() => {
+    const h = () => document.visibilityState === 'hidden' && lichtIstAn() && lichtAus();
+    document.addEventListener('visibilitychange', h);
+    return () => document.removeEventListener('visibilitychange', h);
+  }, []);
 
   if (!geladen) return <div class="laden">Die App wird geladen …</div>;
   if (!paket || !einst?.ableser || istIosBrowser()) {

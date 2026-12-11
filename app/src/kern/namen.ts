@@ -27,17 +27,22 @@ export function nummerFuerDatei(nummer: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
-/** Referenz_Zählernummer_Marktlokation_Ablesedatum.jpg */
+/**
+ * Referenz_Zählernummer_Marktlokation_Ablesedatum.jpg,
+ * bei Zählern mit zwei Zählwerken: Referenz_Zählernummer_Marktlokation_1.8.0_Ablesedatum.jpg
+ */
 export function fotoName(p: {
   referenz: string;
   zaehlernummer: string | null;
   zeile?: number;
   marktlokation?: string | null;
+  zaehlwerk?: string;
   datum: string;
 }): string {
   const nr = p.zaehlernummer ? nummerFuerDatei(p.zaehlernummer) : `ohne-Nr${p.zeile ? '-' + p.zeile : ''}`;
   const malo = p.marktlokation ? nummerFuerDatei(p.marktlokation) : 'ohne-MaLo';
-  return `${p.referenz}_${nr}_${malo}_${p.datum}.jpg`;
+  const zw = p.zaehlwerk ? `_${p.zaehlwerk.trim().replace(/[^A-Za-z0-9.]+/g, '-')}` : '';
+  return `${p.referenz}_${nr}_${malo}${zw}_${p.datum}.jpg`;
 }
 
 /** Die letzten vier Ziffern bzw. Zeichen einer Zählernummer zum Hervorheben. */

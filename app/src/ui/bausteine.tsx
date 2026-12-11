@@ -6,7 +6,8 @@ import { uveText } from '../kern/einheiten';
 import { useApp } from './kontext';
 import { nummerTeilen } from '../kern/namen';
 import { deutsch } from '../kern/datum';
-import { Bild, Info, Kamera, MediumSymbol, Ort, Warnung } from './symbole';
+import { Bild, Info, Kamera, Lampe, MediumSymbol, Ort, Warnung } from './symbole';
+import { lichtAn, lichtAus, lichtBeobachten, lichtIstAn } from '../daten/licht';
 
 // ---------- Zahlen ----------
 
@@ -30,18 +31,27 @@ export function eingabeZahl(s: string): number | null {
 
 // ---------- Ziffernblock ----------
 
-export function Ziffernblock({ wert, setze, komma }: { wert: string; setze: (s: string) => void; komma: boolean }) {
+/** Höchstens so viele Ziffern nach dem Komma */
+export const NACHKOMMA_MAX = 3;
+
+/** Hinweis unter dem Eingabefeld: Nachkommastellen gehen bei jedem Zähler. */
+export function kommaHinweis(nachkomma: boolean): string {
+  return nachkomma ? 'Bitte mit Nachkommastellen ablesen.' : 'Nachkommastellen können Sie nach dem Komma eingeben.';
+}
+
+export function Ziffernblock({ wert, setze }: { wert: string; setze: (s: string) => void }) {
   const taste = (t: string) => {
     if (t === 'weg') return setze(wert.slice(0, -1));
-    if (t === 'leer') return setze('');
     if (t === ',') {
-      if (!komma || wert.includes(',')) return;
+      if (wert.includes(',')) return;
       return setze((wert || '0') + ',');
     }
     if (wert.replace(',', '').length >= 12) return;
+    const nachKomma = wert.includes(',') ? wert.split(',')[1].length : -1;
+    if (nachKomma >= NACHKOMMA_MAX) return;
     setze(wert === '0' ? t : wert + t);
   };
-  const tasten = ['1', '2', '3', '4', '5', '6', '7', '8', '9', komma ? ',' : 'leer', '0', 'weg'];
+  const tasten = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', 'weg'];
   return (
     <div class="ziffernblock" role="group" aria-label="Ziffernblock">
       {tasten.map((t) => (
@@ -50,9 +60,9 @@ export function Ziffernblock({ wert, setze, komma }: { wert: string; setze: (s: 
           key={t}
           class={`taste ${t.length > 1 ? 'taste-klein' : ''}`}
           onClick={() => taste(t)}
-          aria-label={t === 'weg' ? 'Letzte Ziffer löschen' : t === 'leer' ? 'Alles löschen' : t === ',' ? 'Komma' : t}
+          aria-label={t === 'weg' ? 'Letzte Ziffer löschen' : t === ',' ? 'Komma' : t}
         >
-          {t === 'weg' ? '⌫' : t === 'leer' ? 'Alles löschen' : t}
+          {t === 'weg' ? '⌫' : t}
         </button>
       ))}
     </div>
@@ -149,6 +159,8 @@ export function FotoKnoepfe(p: {
   vorschau?: string;
   beiDatei: (f: File) => void;
   titel?: string;
+  /** Überschrift über den Knöpfen, z. B. „Foto 1.8.0 (Bezug)“, wenn es mehrere Fotos gibt */
+  ueberschrift?: string;
   kameraId?: string;
   mediathekId?: string;
 }) {
@@ -162,9 +174,10 @@ export function FotoKnoepfe(p: {
   };
   return (
     <div class="foto-bereich">
+      {p.ueberschrift && <p class="foto-titel">{p.ueberschrift}</p>}
       {p.vorschau && (
         <div class="foto-vorschau">
-          <img src={p.vorschau} alt={`${p.titel ?? 'Foto'} ist aufgenommen`} />
+          <img src={p.vorschau} alt={`${p.ueberschrift ?? p.titel ?? 'Foto'} ist aufgenommen`} />
           <span class="foto-ok">Foto ist da</span>
         </div>
       )}
@@ -179,6 +192,51 @@ export function FotoKnoepfe(p: {
       <input ref={kamera} id={p.kameraId} type="file" accept="image/*" capture="environment" hidden onChange={gewaehlt} data-test="kamera" />
       <input ref={mediathek} id={p.mediathekId} type="file" accept="image/*" hidden onChange={gewaehlt} data-test="mediathek" />
     </div>
+  );
+}
+
+// ---------- Taschenlampe ----------
+
+const istIpad = () => /iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
+/** Knopf „Licht“: schaltet die Taschenlampe ein, wo das Gerät es erlaubt, sonst kurze Anleitung. */
+export function LichtKnopf() {
+  const fragen = useFrage();
+  const [an, setAn] = useState(lichtIstAn());
+  const [laeuft, setLaeuft] = useState(false);
+  useEffect(() => lichtBeobachten(() => setAn(lichtIstAn())), []);
+
+  async function druecken() {
+    if (an) return lichtAus();
+    setLaeuft(true);
+    const r = await lichtAn();
+    setLaeuft(false);
+    if (r === 'an') return;
+    const ipad = istIpad();
+    await fragen({
+      titel: r === 'verweigert' ? 'Die App darf die Kamera nicht benutzen.' : 'Bitte schalten Sie die Taschenlampe am Gerät ein.',
+      symbol: 'info',
+      text: (
+        <>
+          {r === 'verweigert' && <p>Das Licht gehört zur Kamera. Ohne Kamera kann die App es nicht einschalten.</p>}
+          {r === 'geht-nicht' && <p>Das {ipad ? 'iPad' : 'iPhone'} erlaubt der App nicht, das Licht selbst einzuschalten.</p>}
+          {r === 'fehler' && <p>Das Licht ließ sich gerade nicht einschalten.</p>}
+          <p>
+            <strong>So geht es:</strong> Wischen Sie von der oberen rechten Ecke nach unten und tippen Sie auf das Taschenlampen-Symbol.{' '}
+            {ipad ? 'Eine Taschenlampe haben nur iPads mit Blitzlicht (iPad Pro).' : 'Bei iPhones mit Home-Taste wischen Sie von unten nach oben.'}
+          </p>
+          <p>Zum Ausschalten tippen Sie dort noch einmal auf das Symbol.</p>
+        </>
+      ),
+      knoepfe: [{ wert: 'ok', text: 'Verstanden', art: 'haupt' }],
+    });
+  }
+
+  return (
+    <button type="button" class={`licht-knopf ${an ? 'an' : ''}`} aria-pressed={an} onClick={druecken} disabled={laeuft}>
+      <Lampe groesse={28} />
+      <span>{an ? 'Licht aus' : 'Licht'}</span>
+    </button>
   );
 }
 

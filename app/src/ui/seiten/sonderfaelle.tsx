@@ -198,7 +198,7 @@ export function NeuerZaehlerSeite({ wi }: { wi: string }) {
         </div>
         <div class="spalte-eingabe">
           <Standfeld titel="Zählerstand" wert={stand} aktiv />
-          <Ziffernblock wert={stand} setze={setStand} komma={false} />
+          <Ziffernblock wert={stand} setze={setStand} />
           {fehler && (
             <p class="fehler" role="alert">
               {fehler}

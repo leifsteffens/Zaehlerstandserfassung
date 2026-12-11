@@ -7,8 +7,19 @@ import { auswerten, erwartetFuer, schwelleFuer } from '../../kern/auswerten';
 import { useApp, type AppDaten } from '../kontext';
 import { zaehlerDerEinheit } from '../../kern/einheiten';
 import { wiVon } from '../../kern/vollstaendigkeit';
-import { FotoKnoepfe, Standfeld, Zaehlerkopf, Ziffernblock, eingabeZahl, mengeText, standText, useFrage, type Antwort, type Frage } from '../bausteine';
+import { FotoKnoepfe, LichtKnopf, Standfeld, Zaehlerkopf, Ziffernblock, eingabeZahl, mengeText, standText, useFrage, type Antwort, type Frage, kommaHinweis } from '../bausteine';
 import { Haken, Kreuz, Liste, Schloss, Tausch } from '../symbole';
+
+/** „1.8.0 (Bezug)“, „2.8.0 (Einspeisung)“ */
+export function zaehlwerkName(zw: string): string {
+  return `${zw}${zw === '1.8.0' ? ' (Bezug)' : zw === '2.8.0' ? ' (Einspeisung)' : ''}`;
+}
+
+/** Ids der Datei-Eingaben je Foto-Platz: das erste Foto behält die bisherigen Ids. */
+const kameraId = (i: number) => (i === 0 ? 'kamera-eingabe' : `kamera-eingabe-${i + 1}`);
+const mediathekId = (i: number) => (i === 0 ? 'mediathek-eingabe' : `mediathek-eingabe-${i + 1}`);
+
+type FotoPlatz = { id: string; url: string } | null;
 
 export function ohneVerlauf(a: Ablesung): Omit<Ablesung, 'verlauf'> {
   const { verlauf: _v, ...rest } = a;
@@ -88,7 +99,9 @@ export function Erfassung({ id }: { id: string }) {
   const [aktiv, setAktiv] = useState(0);
   const [datum, setDatum] = useState(vorhanden?.datum ?? heute());
   const [datumOffen, setDatumOffen] = useState(false);
-  const [foto, setFoto] = useState<{ id: string; url: string } | null>(null);
+  // Ein Foto je Zählwerk (bei 1.8.0 und 2.8.0 also zwei)
+  const mehrereFotos = z.zaehlwerke.length > 1;
+  const [fotos, setFotos] = useState<FotoPlatz[]>(z.zaehlwerke.map(() => null));
   const [fotoLaeuft, setFotoLaeuft] = useState(false);
   const [bemerkung, setBemerkung] = useState(vorhanden?.bemerkung ?? '');
   const [bemerkungOffen, setBemerkungOffen] = useState(!!vorhanden?.bemerkung);
@@ -102,8 +115,10 @@ export function Erfassung({ id }: { id: string }) {
   }, [id]);
 
   useEffect(() => {
-    const fid = vorhanden?.status === 'abgelesen' && !vorhanden.wechsel ? vorhanden.fotos[0] : undefined;
-    if (fid) app.fotoUrl(fid).then((url) => url && setFoto({ id: fid, url }));
+    if (vorhanden?.status !== 'abgelesen' || vorhanden.wechsel) return;
+    vorhanden.fotos.slice(0, z.zaehlwerke.length).forEach((fid, i) => {
+      if (fid) app.fotoUrl(fid).then((url) => url && setFotos((f) => f.map((x, k) => (k === i ? { id: fid, url } : x))));
+    });
   }, [id]);
 
   const setzeWert = (s: string) => {
@@ -111,10 +126,11 @@ export function Erfassung({ id }: { id: string }) {
     setWerte((w) => w.map((x, i) => (i === aktiv ? s : x)));
   };
 
-  const fotoNehmen = async (f: File) => {
+  const fotoNehmen = (i: number) => async (f: File) => {
     setFotoLaeuft(true);
     try {
-      setFoto(await app.fotoSpeichern(f));
+      const neu = await app.fotoSpeichern(f);
+      setFotos((alt) => alt.map((x, k) => (k === i ? neu : x)));
     } catch {
       setFehler('Das Foto konnte nicht verarbeitet werden. Bitte versuchen Sie es noch einmal.');
     } finally {
@@ -131,14 +147,15 @@ export function Erfassung({ id }: { id: string }) {
       setFehler(z.zaehlwerke.length > 1 ? `Bitte geben Sie den Stand für ${z.zaehlwerke[leer]} ein.` : 'Bitte geben Sie zuerst den Zählerstand ein.');
       return;
     }
-    if (!foto) {
+    const fehlt = fotos.findIndex((f) => !f);
+    if (fehlt >= 0) {
       const a = await fragen({
-        titel: 'Bitte machen Sie ein Foto vom Zähler.',
+        titel: mehrereFotos ? `Bitte machen Sie ein Foto von ${zaehlwerkName(z.zaehlwerke[fehlt])}.` : 'Bitte machen Sie ein Foto vom Zähler.',
         symbol: 'info',
         text: <p>Das Foto hilft dem Büro bei Rückfragen. Danach tippen Sie noch einmal auf „Speichern“.</p>,
         knoepfe: [
-          { wert: 'kamera', text: 'Foto aufnehmen', art: 'haupt', fuer: 'kamera-eingabe' },
-          { wert: 'mediathek', text: 'Aus Mediathek', fuer: 'mediathek-eingabe' },
+          { wert: 'kamera', text: 'Foto aufnehmen', art: 'haupt', fuer: kameraId(fehlt) },
+          { wert: 'mediathek', text: 'Aus Mediathek', fuer: mediathekId(fehlt) },
           { wert: 'ohne', text: 'Ohne Foto speichern' },
         ],
       });
@@ -228,8 +245,8 @@ export function Erfassung({ id }: { id: string }) {
         pruefung: [],
         bestaetigt: false,
         bemerkung: bemerkung.trim() || undefined,
-        fotos: foto ? [foto.id] : [],
-        fotoFehlt: !foto,
+        fotos: fotos.every((f) => !f) ? [] : fotos.map((f) => f?.id ?? ''),
+        fotoFehlt: fotos.some((f) => !f),
         erstellt: vorhanden?.erstellt ?? jetzt,
         geaendert: jetzt,
         verlauf: vorhanden ? [...vorhanden.verlauf, ohneVerlauf(vorhanden)] : [],
@@ -286,25 +303,34 @@ export function Erfassung({ id }: { id: string }) {
           )}
         </div>
         <div class="spalte-eingabe">
-          <div class="standfelder">
+          <div class={`standfelder ${z.zaehlwerke.length > 1 ? 'zwei' : ''}`}>
             {z.zaehlwerke.map((zw, i) => (
               <Standfeld
                 key={i}
-                titel={zw ? `Neuer Stand ${zw}${zw === '1.8.0' ? ' (Bezug)' : zw === '2.8.0' ? ' (Einspeisung)' : ''}` : 'Neuer Stand'}
+                titel={zw ? `Neuer Stand ${zaehlwerkName(zw)}` : 'Neuer Stand'}
                 wert={werte[i]}
                 aktiv={aktiv === i}
                 onClick={() => setAktiv(i)}
               />
             ))}
           </div>
-          <p class="eingabe-hinweis">{z.nachkomma ? 'Bitte mit Nachkommastellen ablesen.' : 'Nur die Ziffern vor dem Komma.'}</p>
-          <Ziffernblock wert={werte[aktiv]} setze={setzeWert} komma={z.nachkomma} />
+          <p class="eingabe-hinweis">{kommaHinweis(z.nachkomma)}</p>
+          <Ziffernblock wert={werte[aktiv]} setze={setzeWert} />
           {fehler && (
             <p class="fehler" role="alert">
               {fehler}
             </p>
           )}
-          <FotoKnoepfe vorschau={foto?.url} beiDatei={fotoNehmen} kameraId="kamera-eingabe" mediathekId="mediathek-eingabe" />
+          {fotos.map((f, i) => (
+            <FotoKnoepfe
+              key={i}
+              ueberschrift={mehrereFotos ? `Foto ${zaehlwerkName(z.zaehlwerke[i])}` : undefined}
+              vorschau={f?.url}
+              beiDatei={fotoNehmen(i)}
+              kameraId={kameraId(i)}
+              mediathekId={mediathekId(i)}
+            />
+          ))}
           {fotoLaeuft && <p role="status">Das Foto wird verkleinert …</p>}
           <button type="button" class="knopf haupt gross speichern" onClick={speichern} disabled={speichert || fotoLaeuft}>
             <Haken /> Speichern
@@ -362,9 +388,10 @@ export function Kopf({ z, nr, anzahl }: { z: Zaehler; nr: number; anzahl: number
       <h1 tabIndex={-1} class="kopf-titel">
         WI {wi}
         <span class="kopf-unter">
-          Zähler {nr} von {anzahl} · Stichtag {deutsch(app.paket.stichtag)}
+          Zähler {nr} von {anzahl}
         </span>
       </h1>
+      <LichtKnopf />
     </header>
   );
 }

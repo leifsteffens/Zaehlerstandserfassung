@@ -119,3 +119,10 @@ export const PlusQuadrat = (p: P) => (
     <path d="M12 8v8M8 12h8" />
   </Svg>
 );
+export const Lampe = (p: P) => (
+  <Svg {...p}>
+    <path d="M7 3h10v4l-2 3v11H9V10L7 7z" />
+    <path d="M7 7h10" />
+    <path d="M12 13v3" />
+  </Svg>
+);
